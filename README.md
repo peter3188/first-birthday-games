@@ -21,6 +21,8 @@ npm run serve          # http://localhost:8080
 
 > 이미지를 상대 경로(`assets/yuju/...`)로 읽기 때문에 `index.html`만 따로 올리면 안 되고 **폴더째** 올려야 해요.
 
+> 📌 지금은 Claude 아티팩트(내부 링크)로 공유 중이에요. 행사용 **외부 QR 링크**는 [ROADMAP 2단계](docs/ROADMAP.md#2단계--외부-공개-배포--qr-claude-아티팩트에서-독립)를 마친 뒤 우리 도메인 주소로 만들어요.
+
 ## 모드
 
 | 주소 | 모드 | 설명 |
@@ -66,6 +68,7 @@ npm run sim                # 봇 9만 판 시뮬레이션 (약 3~4분)
 
 ## 문서
 
+- **[docs/ROADMAP.md](docs/ROADMAP.md) — 다음 플랜: Supabase 연결 → 외부 QR 공개 배포 체크리스트**
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 구역 분리, Nuxt 3 + TypeScript 전환 지도
 - [docs/GAME_RULES.md](docs/GAME_RULES.md) — 게임 규칙, 점수, 히든, 시상
 - [docs/SUPABASE_PLAN.md](docs/SUPABASE_PLAN.md) — 테이블·권한 설계안
