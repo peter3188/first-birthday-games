@@ -1,0 +1,7 @@
+node_modules/
+tests/e2e/.build/
+tests/e2e/out/
+tests/sim/out/
+.DS_Store
+*.log
+.env
