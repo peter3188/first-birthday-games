@@ -1,0 +1,16 @@
+{
+  "name": "first-birthday-games",
+  "version": "0.4.0",
+  "private": true,
+  "description": "유주의 첫 돌 놀이터 — 돌잔치 하객용 모바일 웹 미니게임 2종 (프로토타입)",
+  "scripts": {
+    "serve": "npx --yes http-server -c-1 -p 8080 .",
+    "test": "node tests/logic.test.js",
+    "test:e2e": "python3 tools/build_test_copy.py && python3 tests/e2e/scenarios.py && python3 tests/e2e/assets_layout.py && python3 tests/e2e/hidden_screen.py && python3 tests/e2e/time_limit.py && python3 tests/e2e/home_hero.py",
+    "sim": "bash tools/run_sims.sh",
+    "sim:toy-time": "node tests/sim/toy_time_limit.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
