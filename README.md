@@ -41,7 +41,9 @@ npm run serve          # http://localhost:8080
 | 비어 있음 + Claude 아티팩트 | Claude 아티팩트 공유 DB (Claude 로그인 사용자만) |
 | 비어 있음 | 이 기기(localStorage) |
 
-Supabase 설정 순서는 [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) 에 있어요. 코드와 SQL 은 준비돼 있고, 프로젝트 생성과 연결 정보 입력만 남았어요.
+Supabase 설정 순서는 [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) 에 있어요. 프로젝트(`wqigqjqypslcxputdfhq`) 연결 정보는 `config.js` 에 들어가 있고, 표 만들기·로그인 설정이 남았어요.
+
+> Claude 아티팩트에는 `config.js` 를 올리지 않아요. 아티팩트 안에서는 보안 정책상 Supabase 에 접속할 수 없어 저장이 모두 실패하기 때문이에요.
 
 ## 폴더
 

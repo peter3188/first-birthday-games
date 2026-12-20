@@ -25,7 +25,8 @@ def main():
     (BUILD / "t.html").write_text(test_html, encoding="utf-8")
     (BUILD / "noassets" / "t.html").write_text(test_html, encoding="utf-8")
     shutil.copytree(ROOT / "assets", BUILD / "assets")
-    shutil.copy(ROOT / "config.js", BUILD / "config.js")
+    # 서버 없는 모드 테스트: 실제 연결 정보 대신 빈 설정
+    (BUILD / "config.js").write_text("window.YUJU_CONFIG={supabaseUrl:'',supabaseAnonKey:''};\n", encoding="utf-8")
     # 서버 모드 사본: 가짜 Supabase 를 먼저 읽고, config.js 에 가짜 연결 정보를 채움
     srv = BUILD / "server"
     srv.mkdir()
