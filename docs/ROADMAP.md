@@ -11,13 +11,17 @@
 
 > **코드 준비 완료 (v0.5.0)** — 남은 건 실제 Supabase 프로젝트 설정이에요 → [SUPABASE_SETUP.md](SUPABASE_SETUP.md)
 
-- [x] 테이블·권한(RLS)·최고 기록 트리거·랭킹 뷰 SQL 작성 (`supabase/migrations/0001_init.sql`), 로컬 PostgreSQL 16 에서 권한 시나리오 34개 검증
+- [x] 테이블·권한(RLS)·최고 기록 트리거·랭킹 뷰 SQL 작성 (`supabase/migrations/0001_init.sql`), 로컬 PostgreSQL 16 에서 권한 시나리오 검증 (현재 35개)
 - [x] 하객 익명 로그인, 관리자 이메일 로그인 + `admins` 표 (화면·코드)
 - [x] `SupabaseStore` 구현 (`put/get/list/del`) → `RankingService` 에 연결, `config.js` 로 켜고 끄기
 - [x] `best` 는 서버 트리거가 갱신 (하객이 직접 못 고침)
 - [x] 점수 상한 체크 제약 (하늘 50,000 / 장난감 150,000 — 봇 최고점의 3배 이상 여유)
 - [x] 서버 끊김 시 실패 표시 → 다시 등록 (이 기기에 몰래 저장하지 않음), 가짜 Supabase 로 화면 흐름 22개 검증
-- [ ] **(직접)** Supabase 프로젝트 만들기, 익명 로그인 켜기, **익명 로그인 횟수 제한 올리기**, SQL 실행, 관리자 계정
+- [x] Supabase 프로젝트 만들기 (`wqigqjqypslcxputdfhq`)
+- [x] `0001_init.sql` 실제 프로젝트에 적용 (2026-12-20, Claude 커넥터) — 표 10개 모두 RLS 켜짐, 정책 19개, 트리거 3개, 운영 설정 1줄
+- [ ] `0002_advisor_fixes.sql` 적용 (Supabase 점검 지적: 함수 검색 경로 고정 + 색인 2개) — 승인 대기
+- [ ] **(직접)** 익명 로그인 켜기, **익명 로그인 횟수 제한 올리기**
+- [ ] **(직접)** 관리자 계정 만들기 → `admins` 표에 등록
 - [x] `config.js` 에 URL·publishable 키 넣기 (프로젝트 `wqigqjqypslcxputdfhq`, 유럽-파리 지역)
 - [ ] 외부 주소에 올린 판에서 실제 서버로 한 판 → `scores`·`best` 확인 (2단계와 함께)
 - [ ] supabase-js 2.45.4 CDN 로딩 확인 (이 작업 환경에서는 CDN 에 접속할 수 없어 실제 로딩은 미확인)
