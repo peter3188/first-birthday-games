@@ -25,6 +25,15 @@ def main():
     (BUILD / "t.html").write_text(test_html, encoding="utf-8")
     (BUILD / "noassets" / "t.html").write_text(test_html, encoding="utf-8")
     shutil.copytree(ROOT / "assets", BUILD / "assets")
+    shutil.copy(ROOT / "config.js", BUILD / "config.js")
+    # 서버 모드 사본: 가짜 Supabase 를 먼저 읽고, config.js 에 가짜 연결 정보를 채움
+    srv = BUILD / "server"
+    srv.mkdir()
+    (srv / "t.html").write_text(test_html.replace('<script src="config.js"></script>',
+        '<script src="fake_supabase.js"></script>\n<script src="config.js"></script>'), encoding="utf-8")
+    (srv / "config.js").write_text("window.YUJU_CONFIG={supabaseUrl:'https://fake.supabase.test',supabaseAnonKey:'fake-anon-key'};\n", encoding="utf-8")
+    shutil.copy(ROOT / "tests" / "e2e" / "fake_supabase.js", srv / "fake_supabase.js")
+    shutil.copytree(ROOT / "assets", srv / "assets")
     print(f"테스트 사본 생성: {BUILD}")
 
 

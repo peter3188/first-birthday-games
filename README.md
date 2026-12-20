@@ -21,6 +21,8 @@ npm run serve          # http://localhost:8080
 
 > 이미지를 상대 경로(`assets/yuju/...`)로 읽기 때문에 `index.html`만 따로 올리면 안 되고 **폴더째** 올려야 해요.
 
+> 📌 지금은 Claude 아티팩트(내부 링크)로 공유 중이에요. 행사용 **외부 QR 링크**는 [ROADMAP 2단계](docs/ROADMAP.md#2단계--외부-공개-배포--qr-claude-아티팩트에서-독립)를 마친 뒤 우리 도메인 주소로 만들어요.
+
 ## 모드
 
 | 주소 | 모드 | 설명 |
@@ -33,17 +35,21 @@ npm run serve          # http://localhost:8080
 
 ## 저장소(랭킹·한마디)
 
-지금은 두 가지 저장소 중 가능한 쪽을 써요.
+| `config.js` | 저장 위치 |
+|---|---|
+| Supabase 정보 있음 | **행사 서버(Supabase)** — 하객 익명 로그인, 관리자 이메일 로그인 |
+| 비어 있음 + Claude 아티팩트 | Claude 아티팩트 공유 DB (Claude 로그인 사용자만) |
+| 비어 있음 | 이 기기(localStorage) |
 
-- **Claude 아티팩트 공유 DB**: Claude 에 로그인한 사람의 기록만 공유돼요.
-- **이 기기(localStorage)**: 그 밖의 경우. 각자 폰에만 남아요.
-
-행사 당일 모든 하객의 기록을 모으려면 **Supabase 연결이 필요해요.** 저장소는 `put / get / list / del` 네 동작만 쓰는 어댑터라 `SupabaseStore` 하나만 추가하면 돼요.
+Supabase 설정 순서는 [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) 에 있어요. 코드와 SQL 은 준비돼 있고, 프로젝트 생성과 연결 정보 입력만 남았어요.
 
 ## 폴더
 
 ```
 index.html                 # 게임 전체 (로직 · 서비스 · 렌더 · UI 가 한 파일 안에서 구역으로 나뉨)
+config.js                  # 행사 서버(Supabase) 연결 정보 — 비우면 서버 없이 동작
+supabase/migrations/       # Supabase 표·권한·트리거 SQL
+supabase/tests/            # 로컬 PostgreSQL 권한(RLS) 테스트
 assets/yuju/               # 모바일용 WebP 캐릭터 이미지 + manifest.json
 assets-src/                # 원본 PNG 에셋(받은 ZIP 그대로)과 메인 이미지 원본
 docs/                      # 설계·규칙·테스트 문서
@@ -56,7 +62,8 @@ tools/                     # 테스트 사본 생성, 시뮬레이션 실행 스
 ## 테스트
 
 ```bash
-npm test                   # 로직·저장소 61개 (Node 18+)
+npm test                   # 로직·저장소 61개 + Supabase 저장소 26개 (Node 18+)
+npm run test:db            # Supabase SQL·권한 34개 (로컬 PostgreSQL 16, PGHOST=/tmp/pgsock)
 pip install playwright && python3 -m playwright install chromium
 npm run test:e2e           # 브라우저 시나리오 (CHROME_PATH 로 크롬 지정 가능)
 npm run sim                # 봇 9만 판 시뮬레이션 (약 3~4분)
@@ -66,8 +73,10 @@ npm run sim                # 봇 9만 판 시뮬레이션 (약 3~4분)
 
 ## 문서
 
+- **[docs/ROADMAP.md](docs/ROADMAP.md) — 다음 플랜: Supabase 연결 → 외부 QR 공개 배포 체크리스트**
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 구역 분리, Nuxt 3 + TypeScript 전환 지도
 - [docs/GAME_RULES.md](docs/GAME_RULES.md) — 게임 규칙, 점수, 히든, 시상
-- [docs/SUPABASE_PLAN.md](docs/SUPABASE_PLAN.md) — 테이블·권한 설계안
+- [docs/SUPABASE_SETUP.md](docs/SUPABASE_SETUP.md) — **Supabase 연결하기 (직접 해 주실 일)**
+- [docs/SUPABASE_PLAN.md](docs/SUPABASE_PLAN.md) — 테이블·권한 설계
 - [docs/TEST_REPORT.md](docs/TEST_REPORT.md) — 테스트·시뮬레이션 결과
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — 변경 이력
