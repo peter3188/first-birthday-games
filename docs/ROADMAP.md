@@ -19,7 +19,7 @@
 - [x] 서버 끊김 시 실패 표시 → 다시 등록 (이 기기에 몰래 저장하지 않음), 가짜 Supabase 로 화면 흐름 22개 검증
 - [x] Supabase 프로젝트 만들기 (`wqigqjqypslcxputdfhq`)
 - [x] `0001_init.sql` 실제 프로젝트에 적용 (2026-12-20, Claude 커넥터) — 표 10개 모두 RLS 켜짐, 정책 19개, 트리거 3개, 운영 설정 1줄
-- [ ] `0002_advisor_fixes.sql` 적용 (Supabase 점검 지적: 함수 검색 경로 고정 + 색인 2개) — 승인 대기
+- [x] `0002_advisor_fixes.sql` 적용 (2026-12-20) — 함수 검색 경로 고정 + 색인 2개. 남은 점검 경고는 `is_admin()` 공개 호출 1건(의도된 것)
 - [ ] **(직접)** 익명 로그인 켜기, **익명 로그인 횟수 제한 올리기**
 - [ ] **(직접)** 관리자 계정 만들기 → `admins` 표에 등록
 - [x] `config.js` 에 URL·publishable 키 넣기 (프로젝트 `wqigqjqypslcxputdfhq`, 유럽-파리 지역)
