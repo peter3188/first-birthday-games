@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "image": {"format": "png", "width": 627, "height": 627, "alpha": true},
+  "clear": {"event": "clear", "selectBy": "n", "assets": {"1": "clear/yuju-clear-1.png", "2": "clear/yuju-clear-2.png", "3": "clear/yuju-clear-3.png", "4": "clear/yuju-clear-4.png"}},
+  "flight": {"default": "idle", "priority": ["milk", "left", "right", "idle"], "assets": {"idle": "flight/yuju-flight-idle.png", "left": "flight/yuju-flight-left.png", "right": "flight/yuju-flight-right.png", "milk": "flight/yuju-flight-milk.png"}},
+  "atlases": ["atlases/yuju-clear-atlas.png", "atlases/yuju-flight-atlas.png"]
+}

@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "note": "원본 627px PNG를 모바일용 WebP(축하 320px, 비행 256px)로 줄인 사본. 경로·매핑은 원본 manifest와 같음",
+ "image": {
+  "format": "webp",
+  "alpha": true
+ },
+ "clear": {
+  "event": "clear",
+  "selectBy": "n",
+  "assets": {
+   "1": "clear/yuju-clear-1.webp",
+   "2": "clear/yuju-clear-2.webp",
+   "3": "clear/yuju-clear-3.webp",
+   "4": "clear/yuju-clear-4.webp"
+  }
+ },
+ "flight": {
+  "default": "idle",
+  "priority": [
+   "milk",
+   "left",
+   "right",
+   "idle"
+  ],
+  "assets": {
+   "idle": "flight/yuju-flight-idle.webp",
+   "left": "flight/yuju-flight-left.webp",
+   "right": "flight/yuju-flight-right.webp",
+   "milk": "flight/yuju-flight-milk.webp"
+  }
+ }
+}
