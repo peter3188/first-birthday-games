@@ -9,17 +9,23 @@
 
 설계는 [SUPABASE_PLAN.md](SUPABASE_PLAN.md) 참고.
 
-- [ ] Supabase 프로젝트 생성, 테이블·RLS 적용 (`players`, `scores`, `best`, `messages`, `settings`, `households`, `awards`, `draws`)
-- [ ] 하객 익명 로그인(Anonymous Sign-in), 관리자 이메일 로그인 + `admin` 역할
-- [ ] `SupabaseStore` 구현 (`put/get/list/del`) → `RankingService` 에 연결
-- [ ] `best` 갱신을 서버 트리거로 옮기고 `submitScore` 에서 `best` 쓰기 제거
-- [ ] 점수 상한 체크 제약 (예: 하늘 30,000 / 장난감 60,000)
-- [ ] 저장 실패·재전송(outbox) 흐름을 Supabase 오류 코드로 다시 테스트
+> **코드 준비 완료 (v0.5.0)** — 남은 건 실제 Supabase 프로젝트 설정이에요 → [SUPABASE_SETUP.md](SUPABASE_SETUP.md)
+
+- [x] 테이블·권한(RLS)·최고 기록 트리거·랭킹 뷰 SQL 작성 (`supabase/migrations/0001_init.sql`), 로컬 PostgreSQL 16 에서 권한 시나리오 34개 검증
+- [x] 하객 익명 로그인, 관리자 이메일 로그인 + `admins` 표 (화면·코드)
+- [x] `SupabaseStore` 구현 (`put/get/list/del`) → `RankingService` 에 연결, `config.js` 로 켜고 끄기
+- [x] `best` 는 서버 트리거가 갱신 (하객이 직접 못 고침)
+- [x] 점수 상한 체크 제약 (하늘 50,000 / 장난감 150,000 — 봇 최고점의 3배 이상 여유)
+- [x] 서버 끊김 시 실패 표시 → 다시 등록 (이 기기에 몰래 저장하지 않음), 가짜 Supabase 로 화면 흐름 22개 검증
+- [ ] **(직접)** Supabase 프로젝트 만들기, 익명 로그인 켜기, **익명 로그인 횟수 제한 올리기**, SQL 실행, 관리자 계정
+- [ ] **(직접)** `config.js` 에 URL·anon 키 넣기
+- [ ] 외부 주소에 올린 판에서 실제 서버로 한 판 → `scores`·`best` 확인 (2단계와 함께)
+- [ ] supabase-js 2.45.4 CDN 로딩 확인 (이 작업 환경에서는 CDN 에 접속할 수 없어 실제 로딩은 미확인)
 
 ## 2단계 · 외부 공개 배포 + QR (Claude 아티팩트에서 독립)
 
 ### 코드에서 Claude 전용 부분 걷어내기
-- [ ] `ArtifactDbStore` 제거 → `SupabaseStore` 로 대체 (`window.claude.use('db')` 호출 삭제)
+- [ ] `ArtifactDbStore` 제거 (`window.claude.use('db')` 호출 삭제) — `config.js` 가 채워지면 이미 쓰지 않지만, 외부 배포본에서는 코드째 빼기
 - [ ] `window.claude.hot` (새 버전 반영 시 입력 유지) 코드 정리 또는 제거
 - [ ] 홈 화면 `<claude-share>` 공유 버튼 제거
 - [ ] 결과·랭킹 문구 "행사 서버 연결 전 시제품" 등 임시 문구 정리

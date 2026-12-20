@@ -30,7 +30,9 @@
 | 이름 | 역할 |
 |---|---|
 | `LocalStore` | localStorage 어댑터 |
-| `ArtifactDbStore` | Claude 아티팩트 공유 DB 어댑터 (→ `SupabaseStore` 로 교체할 자리) |
+| `SupabaseStore` | 행사 서버. 컬렉션을 Supabase 표에 연결 (`config.js` 가 채워지면 사용) |
+| `OfflineStore` | 서버를 쓰기로 했는데 연결이 안 될 때. 모든 저장·읽기를 실패로 알림 |
+| `ArtifactDbStore` | Claude 아티팩트 공유 DB 어댑터 (서버 미설정 시) |
 | `FailingStore` | 쓰기만 실패시키는 래퍼 (개발 모드·테스트용) |
 | `RankingService` | 모든 판 기록(`scores`) + 사람·게임별 최고 기록(`best`), 한마디, 설정, 가정 지정, 시상, 추첨 기록 |
 | `Awards` | 순수 함수. 시상 후보 계산(가정당 중복 제외), 히든 후보, 대체 추첨 |
@@ -50,6 +52,13 @@ interface DocStore {
 - 같은 id 로 다시 보내도 기록이 늘지 않아요(재시도 안전).
 - 저장 실패는 예외로 올라가고, UI 는 "완료"를 표시하지 않아요. 기록은 기기 보관함(outbox)에 남아 다시 등록·다음 실행 때 재전송돼요.
 - 개발 모드는 컬렉션 이름 앞에 `dev_` 를 붙여 행사 기록과 분리해요.
+
+## 저장소 고르는 순서
+
+1. 개발 모드(`#dev`) → 항상 이 기기(`LocalStore`, `dev_` 컬렉션)
+2. `config.js` 에 Supabase 정보가 있으면 → `SupabaseStore` (실패 시 `OfflineStore`)
+3. Claude 아티팩트 안이면 → `ArtifactDbStore`
+4. 그 밖 → `LocalStore`
 
 ## RENDER
 

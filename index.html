@@ -491,6 +491,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 </div>
 
+<script src="config.js"></script>
 <script>
 {
 'use strict';
@@ -832,6 +833,73 @@ class FailingStore{ // 저장 실패 흉내(개발 모드·테스트). 읽기는
   list(c){return this.inner.list(c);}
 }
 
+/* ---------- 행사용 서버(Supabase). supabase/migrations/0001_init.sql 의 표에 컬렉션을 연결 ---------- */
+class SupabaseStore{
+  constructor(client){this.c=client;this.kind='server';}
+  static msg(e){const c=String((e&&e.code)||''),m=String((e&&e.message)||'');
+    if(c==='42501'||/row-level security|permission denied/i.test(m))return'저장 권한이 없어요';
+    if(c==='23514'||c==='22P02')return'허용되지 않는 값이에요';
+    if(c==='23503')return'하객 정보가 아직 없어요';
+    return'서버 저장에 실패했어요';}
+  async _q(p){let r;try{r=await withTimeout(p,10000);}catch(e){throw{code:(e&&e.code)||'offline',message:(e&&e.message)||'서버에 연결하지 못했어요'};}
+    if(r&&r.error)throw{code:r.error.code||'server',message:SupabaseStore.msg(r.error)};return r;}
+  async _all(make){const out=[];for(let i=0;i<20000;i+=1000){const r=await this._q(make().range(i,i+999));const d=r.data||[];out.push(...d);if(d.length<1000)break;}return out;}
+  static bestRow(b){return{id:b.score_id,key:b.pid+'_'+b.game,pid:b.pid,nick:b.nick,tag:b.tag,game:b.game,score:b.score,at:Date.parse(b.achieved_at)||0};}
+  async put(col,id,d){
+    const c=this.c,now=new Date().toISOString();
+    switch(col){
+      case'players':
+        await this._q(c.from('players').upsert({pid:id,nick:d.nick,tag:d.tag,updated_at:now},{onConflict:'pid'}));
+        await this._q(c.from('player_private').upsert({pid:id,household:d.household||'',updated_at:now},{onConflict:'pid'}));return;
+      case'scores':
+        await this._q(c.from('scores').upsert({id,game:d.game,score:d.score,max_combo:d.maxCombo|0,hidden_at_play:!!d.hiddenAtPlay,hidden_code:d.hiddenCode||'',hidden_min_at_play:d.hiddenMinAtPlay|0},{onConflict:'id',ignoreDuplicates:true}));return;
+      case'best':return; // 서버 트리거(update_best)가 갱신
+      case'messages':
+        await this._q(c.from('messages').upsert({id,msg:d.msg,game:d.game||''},{onConflict:'id',ignoreDuplicates:true}));return;
+      case'settings':{const data=Object.assign({},d);delete data.hiddenCodes;delete data.hiddenMod;
+        await this._q(c.from('settings').upsert({key:id,data,updated_at:now},{onConflict:'key'}));return;}
+      case'households':await this._q(c.from('households').upsert({pid:id,household:d.household||'',updated_at:now},{onConflict:'pid'}));return;
+      case'awards':await this._q(c.from('awards').upsert({key:id,data:d,updated_at:now},{onConflict:'key'}));return;
+      case'draws':await this._q(c.from('draws').upsert({id,data:d},{onConflict:'id'}));return;
+    }
+    throw{code:'invalid',message:'알 수 없는 저장 위치: '+col};
+  }
+  async get(col,id){
+    const c=this.c;
+    if(col==='best'){const i=id.lastIndexOf('_');const r=await this._q(c.from('leaderboard').select('*').eq('pid',id.slice(0,i)).eq('game',id.slice(i+1)).maybeSingle());return r.data?SupabaseStore.bestRow(r.data):null;}
+    if(col==='settings'){const r=await this._q(c.from('settings').select('data').eq('key',id).maybeSingle());return r.data?Object.assign({},r.data.data):null;}
+    throw{code:'invalid',message:'알 수 없는 읽기 위치: '+col};
+  }
+  async list(col){
+    const c=this.c,t=s=>Date.parse(s)||0;
+    switch(col){
+      case'best':return(await this._all(()=>c.from('leaderboard').select('*').order('score',{ascending:false}))).map(SupabaseStore.bestRow);
+      case'scores':return(await this._all(()=>c.from('scores').select('id,pid,game,score,max_combo,hidden_at_play,hidden_code,created_at,players(nick,tag)').order('created_at')))
+        .map(s=>({id:s.id,pid:s.pid,nick:s.players&&s.players.nick,tag:s.players&&s.players.tag,game:s.game,score:s.score,maxCombo:s.max_combo,hiddenAtPlay:s.hidden_at_play,hiddenCode:s.hidden_code,at:t(s.created_at)}));
+      case'players':{const[p,q]=await Promise.all([this._all(()=>c.from('players').select('pid,nick,tag').order('pid')),this._all(()=>c.from('player_private').select('pid,household').order('pid'))]);
+        const h={};q.forEach(x=>{h[x.pid]=x.household;});return p.map(x=>({pid:x.pid,nick:x.nick,tag:x.tag,household:h[x.pid]||''}));}
+      case'messages':return(await this._all(()=>c.from('messages').select('id,pid,msg,game,created_at,players(nick,tag)').order('created_at')))
+        .map(m=>({id:m.id,pid:m.pid,nick:m.players&&m.players.nick,tag:m.players&&m.players.tag,msg:m.msg,game:m.game,at:t(m.created_at)}));
+      case'households':return this._all(()=>c.from('households').select('pid,household').order('pid'));
+      case'awards':return(await this._all(()=>c.from('awards').select('key,data').order('key'))).map(a=>Object.assign({},a.data,{key:a.key}));
+      case'draws':return(await this._all(()=>c.from('draws').select('id,data,created_at').order('created_at'))).map(d=>Object.assign({at:t(d.created_at)},d.data,{id:d.id}));
+      case'settings':return(await this._all(()=>c.from('settings').select('key,data').order('key'))).map(s=>s.data);
+    }
+    throw{code:'invalid',message:'알 수 없는 목록: '+col};
+  }
+  async del(col,id){
+    const k={awards:'key',scores:'id',messages:'id',draws:'id',households:'pid'}[col];
+    if(!k)throw{code:'invalid',message:'지울 수 없는 위치: '+col};
+    await this._q(this.c.from(col).delete().eq(k,id));
+  }
+}
+/** 서버를 쓰기로 했는데 연결이 안 될 때: 이 기기에 몰래 저장하지 않고 실패로 알림 */
+class OfflineStore{
+  constructor(message){this.kind='server';this.message=message||'서버에 연결하지 못했어요';}
+  _f(){return Promise.reject({code:'offline',message:this.message});}
+  put(){return this._f();}get(){return this._f();}list(){return this._f();}del(){return this._f();}
+}
+
 /* ---------- 랭킹 서비스: 모든 판 기록(scores) + 사람·게임별 최고 기록(best) ---------- */
 function normRow(r){return{id:String(r.id||''),pid:String(r.pid||''),nick:cleanNick(r.nick)||'손님',tag:String(r.tag||'').slice(0,4),household:cleanHH(r.household),
   game:GAMES.includes(r.game)?r.game:'',score:Math.max(0,Math.floor(Number(r.score)||0)),maxCombo:Number(r.maxCombo)||0,at:Number(r.at)||0,hiddenAtPlay:!!r.hiddenAtPlay};}
@@ -840,17 +908,21 @@ class RankingService{
   constructor(store,ns=''){this.store=store;this.ns=ns;}
   c(n){return this.ns+n;}
   /** 점수 등록. 같은 id 로 다시 보내도 기록이 늘어나지 않음(재시도 안전). 실패하면 예외 */
+  /** 하객 정보(닉네임·태그·가족 이름). 서버는 기록보다 하객 정보가 먼저 있어야 받아 줌 */
+  ensurePlayer(p){return this.store.put(this.c('players'),p.pid,{pid:p.pid,nick:p.nick,tag:p.tag,household:p.household||'',at:p.at||Date.now()});}
   async submitScore(e){
     if(!e||!e.id||!e.pid||!GAMES.includes(e.game)||!Number.isInteger(e.score)||e.score<0)throw{code:'invalid',message:'잘못된 기록'};
+    await this.ensurePlayer(e);
     await this.store.put(this.c('scores'),e.id,e);
     const key=`${e.pid}_${e.game}`,cur=await this.store.get(this.c('best'),key);
-    const better=!cur||e.score>cur.score;
-    if(better)await this.store.put(this.c('best'),key,Object.assign({},e,{key}));
-    await this.store.put(this.c('players'),e.pid,{pid:e.pid,nick:e.nick,tag:e.tag,household:e.household||'',at:e.at});
+    // 서버에서는 트리거가 이미 최고 기록을 바꿔 두므로 cur.id===e.id 이면 이번 판이 최고 기록
+    const better=!cur||e.score>cur.score||cur.id===e.id;
+    if(better)await this.store.put(this.c('best'),key,Object.assign({},e,{key})); // 서버 저장소에서는 아무 일도 안 함
     return{isBest:better,best:better?e.score:cur.score,kind:this.store.kind};
   }
   async submitMessage(m){
     if(!m||!m.id||!m.pid||!cleanMsg(m.msg))throw{code:'invalid',message:'빈 메시지'};
+    await this.ensurePlayer(m);
     await this.store.put(this.c('messages'),m.id,m);return{kind:this.store.kind};
   }
   async board(game){return(await this.store.list(this.c('best'))).map(normRow).filter(r=>r.game===game).sort(byRank);}
@@ -1171,36 +1243,74 @@ const CONFIG=MODE==='dev'?deepClone(RULES):RULES; // 일반·관리자 모드에
 const NS=MODE==='dev'?'dev_':''; // 개발 모드 기록은 개발용 저장소로 분리
 let EVENT=Object.assign({},EVENT_DEFAULTS);
 
+/* ---------- 행사 서버 연결 정보 (config.js). 비어 있으면 서버 없이 지금처럼 동작 ---------- */
+const APP_CONFIG=Object.assign({supabaseUrl:'',supabaseAnonKey:''},window.YUJU_CONFIG||{});
+const SERVER_ON=MODE!=='dev'&&!!(APP_CONFIG.supabaseUrl&&APP_CONFIG.supabaseAnonKey); // 개발 모드는 항상 이 기기 저장소
+const SUPABASE_JS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.async=true;s.onload=res;s.onerror=()=>rej({code:'offline',message:'서버 연결 도구를 불러오지 못했어요'});document.head.appendChild(s);});}
+
 /* ---------- 플레이어 ---------- */
 const Player={
   data:Store.get('player',null),
   get ok(){return!!(this.data&&this.data.nick);},
   label(){return this.ok?`${this.data.nick} #${this.data.tag}`:'';},
+  tagOf:uid=>uid.replace(/-/g,'').slice(0,4).toUpperCase(),
   save(nick,household){
-    if(!this.data||!this.data.pid){const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',u=new Uint32Array(12);crypto.getRandomValues(u);const id=Array.from(u,v=>ch[v%ch.length]).join('');this.data={pid:id,tag:id.slice(0,4)};}
+    if(Rank.uid){this.data=Object.assign(this.data||{},{pid:Rank.uid,tag:this.tagOf(Rank.uid)});} // 서버: 익명 로그인 계정이 곧 하객 번호
+    else if(!this.data||!this.data.pid){const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',u=new Uint32Array(12);crypto.getRandomValues(u);const id=Array.from(u,v=>ch[v%ch.length]).join('');this.data={pid:id,tag:id.slice(0,4)};}
     this.data.nick=nick;this.data.household=household||'';Store.set('player',this.data);
-  }
+  },
+  /** 서버 로그인 계정과 하객 번호 맞추기 */
+  bind(uid){if(this.data&&this.data.pid!==uid){this.data.pid=uid;this.data.tag=this.tagOf(uid);Store.set('player',this.data);refreshHome();}}
 };
 
 /* ---------- 저장소 연결: 공유 DB(로그인한 사람) → 없으면 이 기기 ---------- */
 const Rank={
-  base:null,svc:null,fail:false,ready:null,
+  base:null,svc:null,fail:false,ready:null,client:null,uid:null,isAdmin:false,
   init(){
-    this.base=new LocalStore(safeStorage);this._build();
-    this.ready=(async()=>{try{if(window.claude&&window.claude.use){const db=await Promise.race([window.claude.use('db'),sleep(9000).then(()=>null)]);if(db){this.base=new ArtifactDbStore(db);this._build();}}}catch(e){}
-      try{EVENT=await this.svc.settings();}catch(e){}})();
+    this.base=SERVER_ON?new OfflineStore('서버에 연결하는 중이에요'):new LocalStore(safeStorage);this._build();
+    this.ready=(SERVER_ON?this._initServer():this._initArtifact()).then(async()=>{try{EVENT=await this.svc.settings();}catch(e){}});
   },
+  /** 서버 없이: Claude 아티팩트 공유 DB(로그인한 사람) → 없으면 이 기기 */
+  async _initArtifact(){try{if(window.claude&&window.claude.use){const db=await Promise.race([window.claude.use('db'),sleep(9000).then(()=>null)]);if(db){this.base=new ArtifactDbStore(db);this._build();}}}catch(e){}},
+  /** 행사 서버: Supabase 연결 + 하객 익명 로그인 (관리자 화면은 익명 로그인 대신 관리자 로그인) */
+  async _initServer(){
+    try{
+      if(!this.client){
+        if(!(window.supabase&&window.supabase.createClient))await withTimeout(loadScript(SUPABASE_JS),10000);
+        this.client=window.supabase.createClient(APP_CONFIG.supabaseUrl,APP_CONFIG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'yuju1st.auth'}});
+      }
+      let session=((await withTimeout(this.client.auth.getSession(),10000)).data||{}).session;
+      if(!session&&MODE!=='admin'){const r=await withTimeout(this.client.auth.signInAnonymously(),10000);if(r.error)throw{code:'auth',message:'하객 로그인에 실패했어요'};session=r.data.session;}
+      this._setUser(session&&session.user);
+      this.base=new SupabaseStore(this.client);
+    }catch(e){this.base=new OfflineStore((e&&e.message)||'서버에 연결하지 못했어요');}
+    this._build();
+  },
+  _setUser(u){this.uid=u?u.id:null;this.isAdmin=false;if(this.uid&&MODE!=='admin')Player.bind(this.uid);},
+  /** 연결이 끊겼으면 다시 시도 (다시 등록하기 · 다음 저장 때) */
+  async ensure(){await (this.ready||Promise.resolve());if(SERVER_ON&&this.base instanceof OfflineStore){this.ready=this._initServer();await this.ready;}},
+  async checkAdmin(){if(!SERVER_ON)return true;if(!this.client||!this.uid)return false;try{const r=await withTimeout(this.client.rpc('is_admin'),10000);this.isAdmin=r.data===true;}catch(e){this.isAdmin=false;}return this.isAdmin;},
+  async adminLogin(email,password){
+    await this.ensure();if(!this.client)throw{message:'서버에 연결하지 못했어요'};
+    const r=await withTimeout(this.client.auth.signInWithPassword({email,password}),10000);
+    if(r.error)throw{message:'이메일 또는 비밀번호가 맞지 않아요'};
+    this._setUser(r.data.user);this.base=new SupabaseStore(this.client);this._build();
+    if(!(await this.checkAdmin())){await this.client.auth.signOut();this._setUser(null);throw{message:'관리자로 등록되지 않은 계정이에요'};}
+  },
+  async adminLogout(){try{await this.client.auth.signOut();}catch(e){}this._setUser(null);},
   _build(){this.svc=new RankingService(this.fail?new FailingStore(this.base):this.base,NS);},
   setFail(v){this.fail=!!v;this._build();},
   get kind(){return this.base.kind;}
 };
+const KIND_LABEL={server:'행사 랭킹',shared:'공유 랭킹',local:'이 기기 기록 (행사 서버 연결 전)'};
 /* 저장 못 한 기록은 이 기기의 보낼 편지함(outbox)에 두고, 다시 시도·다음 실행 때 재전송 */
 const Outbox={
   key:()=>'outbox.'+(NS||'main'),
   all(){return Store.get(this.key(),[]);},
   add(e){const a=this.all().filter(x=>x.id!==e.id);a.push(e);Store.set(this.key(),a.slice(-50));},
   remove(id){Store.set(this.key(),this.all().filter(x=>x.id!==id));},
-  async flush(){for(const e of this.all()){try{await Rank.svc.submitScore(e);this.remove(e.id);}catch(err){break;}}}
+  async flush(){for(const e of this.all()){try{if(Rank.uid&&e.pid!==Rank.uid)Object.assign(e,{pid:Rank.uid,tag:Player.tagOf(Rank.uid)});await Rank.svc.submitScore(e);this.remove(e.id);}catch(err){break;}}}
 };
 
 const YUJU_SVG='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="콤보를 축하하는 유주"><circle cx="80" cy="86" r="70" fill="#E3F2FF" stroke="#5B3A29" stroke-width="4"/><g fill="#FFD25A" stroke="#5B3A29" stroke-width="2.5" stroke-linejoin="round"><path d="M134 50l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/><path d="M140 104l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/></g><rect x="49" y="108" width="62" height="46" rx="22" fill="#A9D6FF" stroke="#5B3A29" stroke-width="4"/><path d="M76 124l6-4v24" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><rect x="104" y="96" width="16" height="34" rx="8" transform="rotate(40 112 120)" fill="#FFE3CC" stroke="#5B3A29" stroke-width="4"/><rect x="30" y="64" width="16" height="44" rx="8" transform="rotate(-30 38 106)" fill="#FFE3CC" stroke="#5B3A29" stroke-width="4"/><polygon points="22.0,31.0 27.0,43.1 40.1,44.1 30.1,52.6 33.2,65.4 22.0,58.5 10.8,65.4 13.9,52.6 3.9,44.1 17.0,43.1" fill="#FFD25A" stroke="#5B3A29" stroke-width="3.5" stroke-linejoin="round"/><circle cx="80" cy="78" r="38" fill="#FFE3CC" stroke="#5B3A29" stroke-width="4"/><path d="M56 48 L58 24 L69 36 L80 20 L91 36 L102 24 L104 48 Z" fill="#FFD25A" stroke="#5B3A29" stroke-width="3.5" stroke-linejoin="round"/><g fill="#FF8C7A" stroke="#5B3A29" stroke-width="2"><circle cx="58" cy="24" r="4"/><circle cx="80" cy="20" r="4.5"/><circle cx="102" cy="24" r="4"/></g><path d="M62 78q6-8 12 0M86 78q6-8 12 0" fill="none" stroke="#5B3A29" stroke-width="4.5" stroke-linecap="round"/><circle cx="57" cy="91" r="7" fill="#FF9C9C" opacity=".6"/><circle cx="103" cy="91" r="7" fill="#FF9C9C" opacity=".6"/><path d="M68 93q12 17 24 0z" fill="#FF8C7A" stroke="#5B3A29" stroke-width="4" stroke-linejoin="round"/></svg>';
@@ -1449,7 +1559,8 @@ async function registerScore(result){
   const e=result.entry,label=esc(Player.label());
   setRank('wait',`⏳ <b>${label}</b> 이름으로 랭킹 등록 중…`);
   try{
-    await (Rank.ready||Promise.resolve());
+    await Rank.ensure();
+    if(Rank.uid&&e.pid!==Rank.uid){Object.assign(e,{pid:Rank.uid,tag:Player.tagOf(Rank.uid)});Outbox.add(e);} // 서버 계정으로 맞춤
     const r=await Rank.svc.submitScore(e);
     Outbox.remove(e.id);result.saved=true;
     const prev=Store.get(NS+'best.'+e.game,0);if(e.score>prev)Store.set(NS+'best.'+e.game,e.score);
@@ -1457,7 +1568,7 @@ async function registerScore(result){
     if(lastResult!==result)return;
     setRank('ok',`✅ 랭킹 등록 완료!<b>${esc(META[e.game].title)}${pos}</b>`+
       `<small>${r.isBest?'🎉 내 최고 기록이에요!':`내 최고 기록 ${r.best.toLocaleString()}점이 순위에 남아요`}</small>`+
-      `<small>${r.kind==='shared'?'공유 랭킹에 저장됨':'이 기기에 저장됨 · 행사 서버 연결 전 시제품'}</small>`);
+      `<small>${r.kind==='server'?'행사 랭킹에 저장됨':r.kind==='shared'?'공유 랭킹에 저장됨':'이 기기에 저장됨 · 행사 서버 연결 전 시제품'}</small>`);
   }catch(err){
     if(lastResult!==result)return;
     setRank('err',`❌ 랭킹 등록에 실패했어요<small>${esc((err&&err.message)||'저장소에 연결하지 못했어요')} · 기록은 이 기기에 보관 중이에요</small><button id="btnReReg">다시 등록하기</button>`);
@@ -1471,8 +1582,8 @@ async function sendMsg(){
   if(msg.length<2){$('#msgErr').textContent='두 글자 이상 적어 주세요';$('#msgInput').focus();return;}
   if(!Player.ok){openNick(()=>show('sResult'));return;}
   const st=$('#msgStatus'),btn=$('#btnMsgSend');btn.disabled=true;st.className='';st.textContent='보내는 중…';
-  const m={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:Player.data.pid,nick:Player.data.nick,tag:Player.data.tag,msg,game:lastResult?lastResult.game:'',at:Date.now()};
-  try{await (Rank.ready||Promise.resolve());await Rank.svc.submitMessage(m);
+  const m={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:Player.data.pid,nick:Player.data.nick,tag:Player.data.tag,household:Player.data.household||'',msg,game:lastResult?lastResult.game:'',at:Date.now()};
+  try{await Rank.ensure();if(Rank.uid)Object.assign(m,{pid:Rank.uid,tag:Player.tagOf(Rank.uid)});await Rank.svc.submitMessage(m);
     Store.set('msgSent',Store.get('msgSent',0)+1);$('#msgInput').value='';updMsgCount();
     st.innerHTML=`💌 유주에게 전달됐어요<q>${esc(msg)}</q>`;
   }catch(err){st.className='err';st.textContent='❌ 전달하지 못했어요. 다시 눌러 주세요';btn.disabled=false;}
@@ -1486,10 +1597,10 @@ async function drawRank(){
   document.querySelectorAll('#rkTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===rkTab));
   $('#rkSrc').textContent='불러오는 중…';$('#rkPodium').innerHTML='';$('#rkList').innerHTML='';
   let list=[],err=false;
-  try{await (Rank.ready||Promise.resolve());list=await Rank.svc.board(rkTab);}catch(e){err=true;}
+  try{await Rank.ensure();list=await Rank.svc.board(rkTab);}catch(e){err=true;}
   if(seq!==rkSeq)return;
   const me=Player.ok?Player.data.pid:'';
-  $('#rkSrc').textContent=err?'❌ 랭킹을 불러오지 못했어요. 새로고침을 눌러 주세요':`${Rank.kind==='shared'?'공유 랭킹':'이 기기 기록 (행사 서버 연결 전)'} · 한 사람당 최고 기록 1개 · ${new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}`;
+  $('#rkSrc').textContent=err?'❌ 랭킹을 불러오지 못했어요. 새로고침을 눌러 주세요':`${KIND_LABEL[Rank.kind]} · 한 사람당 최고 기록 1개 · ${new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}`;
   const medal=['🥇','🥈','🥉'],order=[1,0,2];
   $('#rkPodium').innerHTML=order.map(i=>{const r=list[i];return r?`<div class="pod p${i+1}"><div class="medal">${medal[i]}</div><div class="nm">${esc(r.nick)}</div><div class="tg">#${esc(r.tag)}</div><div class="sc">${r.score.toLocaleString()}</div></div>`:`<div class="pod p${i+1} empty"><div class="medal">${medal[i]}</div><div class="nm">비어 있어요</div></div>`;}).join('');
   $('#rkList').innerHTML=list.length?list.slice(3,50).map((r,i)=>`<li class="${r.pid===me?'mine':''}"><span class="n">${i+4}</span><span class="w">${esc(r.nick)}<small>#${esc(r.tag)}</small></span><span class="s">${r.score.toLocaleString()}</span></li>`).join(''):`<li class="emptyMsg" style="border:0;background:none;justify-content:center">${err?'':'아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!'}</li>`;
@@ -1501,21 +1612,36 @@ function openAdmin(back){admBack=back||null;show('sAdmin');loadAdmin();}
 async function loadAdmin(){
   const seq=++admSeq;$('#admBody').innerHTML='<p class="emptyMsg">불러오는 중…</p>';
   try{
-    await (Rank.ready||Promise.resolve());const S=Rank.svc;
+    await Rank.ensure();
+    if(SERVER_ON&&!Rank.isAdmin&&!(await Rank.checkAdmin())){if(seq===admSeq)drawAdminLogin();return;}
+    const S=Rank.svc;
     const[sky,toy,scores,players,overrides,messages,awards,draws,ev]=await Promise.all([S.board('sky'),S.board('toy'),S.scores(),S.players(),S.householdOverrides(),S.messages(),S.awards(),S.draws(),S.settings()]);
     if(seq!==admSeq)return;
     EVENT=ev;const hhOf=Awards.householdOf(players,overrides);
     admData={sky,toy,scores,players,overrides,messages,awards,draws,ev,hhOf,
       proposal:Awards.propose({boards:{sky,toy},scores,ev,hhOf}),hiddenAll:Awards.hiddenCandidates(scores,ev)};
-    $('#admSrc').textContent=`${NS?'개발용 저장소':'행사 저장소'} · ${Rank.kind==='shared'?'공유 DB':'이 기기'} · 기록 ${scores.length}판 · 플레이어 ${players.length}명 · ${new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}`;
+    $('#admSrc').textContent=`${NS?'개발용 저장소':'행사 저장소'} · ${{server:'행사 서버',shared:'공유 DB',local:'이 기기'}[Rank.kind]} · 기록 ${scores.length}판 · 플레이어 ${players.length}명 · ${new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}`;
     drawAdmin();
   }catch(e){if(seq===admSeq)$('#admBody').innerHTML=`<p class="emptyMsg">❌ 불러오지 못했어요 (${esc((e&&e.message)||'연결 오류')})</p>`;}
+}
+/* 행사 서버를 쓸 때 관리자 화면은 관리자 계정으로 로그인해야 열림 (권한은 서버 RLS 가 최종 판단) */
+function drawAdminLogin(msg){
+  $('#admSrc').textContent='행사 서버 · 관리자 로그인이 필요해요';
+  $('#admBody').innerHTML=`<form class="aForm" id="admLoginForm" autocomplete="on"><p class="admNote">관리자로 등록된 계정만 들어올 수 있어요.</p>
+    <label for="admEmail">이메일</label><input id="admEmail" type="email" autocomplete="username" required>
+    <label for="admPw">비밀번호</label><input id="admPw" type="password" autocomplete="current-password" required>
+    <button class="bigBtn" type="submit" style="margin-top:14px;font-size:20px">로그인</button>
+    <div class="m" id="admLoginMsg" role="status" style="text-align:center;margin-top:8px;font-weight:800;color:#C23B2A"></div></form>`;
+  if(msg)$('#admLoginMsg').textContent=msg;
+  $('#admLoginForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=ev.target.querySelector('button');b.disabled=true;$('#admLoginMsg').textContent='확인 중…';
+    try{await Rank.adminLogin($('#admEmail').value.trim(),$('#admPw').value);$('#admPw').value='';loadAdmin();}
+    catch(e){$('#admPw').value='';b.disabled=false;$('#admLoginMsg').textContent=(e&&e.message)||'로그인하지 못했어요';}});
 }
 const who=r=>`${esc(r.nick)} <small style="color:var(--ink2)">#${esc(r.tag)}</small>`;
 const hhChip=h=>`<span class="hhChip">${esc(h)}</span>`;
 function drawAdmin(){
   document.querySelectorAll('#admTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===admTab));
-  const D=admData;if(!D)return;let h='';
+  const D=admData;if(!D)return;let h=SERVER_ON?'<div class="a" style="justify-content:flex-end;margin-bottom:8px"><button class="aBtn" id="admLogout">로그아웃</button></div>':'';
   if(admTab==='awards'){
     if(D.awards.length){
       const got=D.awards.filter(a=>a.received).length;
@@ -1571,6 +1697,7 @@ function admClick(e){
     showModal('🎲 추첨 결과',`${r.pick.nick} #${r.pick.tag} (후보 ${r.poolSize}명)`,[['이 결과로 확정','bigBtn',()=>admAct(async()=>{const at=Date.now();await S.saveDraw({id:'d'+at.toString(36),pid:r.pick.pid,nick:r.pick.nick,tag:r.pick.tag,poolSize:r.poolSize,at,method:'crypto.getRandomValues'});
       await S.saveAward({key:'lottery-'+r.pick.pid,kind:'lottery',rank:0,label:'🎲 히든 대체 추첨',pid:r.pick.pid,nick:r.pick.nick,tag:r.pick.tag,score:0,household:D.hhOf(r.pick.pid),order:999,confirmedAt:at,received:false,receivedAt:0});},true)],['취소','btn2',()=>{}]]);
   }
+  else if(t.id==='admLogout'){Rank.adminLogout().then(()=>{admData=null;loadAdmin();});}
   else if(t.id==='admCopy'){const txt=D.messages.slice().reverse().map(m=>`[${fmtT(m.at)}] ${m.nick} #${m.tag}: ${m.msg}`).join('\n');navigator.clipboard.writeText(txt).then(()=>{t.textContent='✔ 복사됨';},()=>{t.textContent='복사 안 됨';});}
   else if(t.id==='admSave'){
     const n=(id,a,b)=>clamp(Math.floor(Number($(id).value)||0),a,b);
