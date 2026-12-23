@@ -17,7 +17,7 @@
     constructor(t){this.t=t;this.op='select';this.f=[];this.ord=null;this.rng=null;this.single=false;}
     select(c){this.cols=c||'*';return this;}eq(k,v){this.f.push([k,v]);return this;}order(k,o){this.ord=[k,!(o&&o.ascending===false)];return this;}
     range(a,b){this.rng=[a,b];return this;}maybeSingle(){this.single=true;return this;}
-    upsert(r,o){this.op='upsert';this.row=r;this.o=o||{};return this;}delete(){this.op='delete';return this;}
+    upsert(r,o){this.op='upsert';this.row=r;this.o=o||{};return this;}delete(){this.op='delete';return this;} update(r){this.op='update';this.row=r;return this;}
     then(res,rej){setTimeout(()=>{try{db=load()||db;const r=offline()?NET:this.run();save();res(r);}catch(e){rej(e);}},30);}
     run(){
       const T=db.t,u=uid();db.log.push(this.op+':'+this.t);
@@ -28,13 +28,22 @@
         if(['scores','messages','player_private'].includes(this.t)&&!T.players.some(p=>p.pid===r.pid))return E('23503','foreign key');
         if(this.t==='scores'&&((r.game==='sky'&&r.score>50000)||(r.game==='toy'&&r.score>150000)||r.score<0))return E('23514','score_cap');
         if(this.t==='scores'||this.t==='messages'||this.t==='draws')r.created_at=new Date(db.clock++*1000).toISOString();
-        const i=T[this.t].findIndex(x=>x[key]===r[key]);
+        if(this.t==='messages'){const pl=T.players.find(x=>x.pid===r.pid)||{};r.nick=pl.nick||'';r.tag=pl.tag||'';r.hidden=false;}
+      const i=T[this.t].findIndex(x=>x[key]===r[key]);
         if(i>=0){if(this.o.ignoreDuplicates)return{data:null,error:null};T[this.t][i]=Object.assign(T[this.t][i],r);}
         else{T[this.t].push(r);if(this.t==='scores'){const b=T.best.find(x=>x.pid===r.pid&&x.game===r.game);
           if(!b)T.best.push({pid:r.pid,game:r.game,score:r.score,score_id:r.id,achieved_at:r.created_at});else if(r.score>b.score)Object.assign(b,{score:r.score,score_id:r.id,achieved_at:r.created_at});}}
         return{data:null,error:null};
       }
-      if(this.op==='delete'){if(isAdmin())T[this.t]=T[this.t].filter(x=>!this.f.every(([k,v])=>x[k]===v));return{data:null,error:null};}
+      if(this.op==='update'){ // 0004: 한마디 숨기기만, 관리자만
+      if(this.t!=='messages'||!isAdmin()||Object.keys(this.row).some(k=>k!=='hidden'))return E('42501','permission denied');
+      T.messages.filter(x=>this.f.every(([k,v])=>x[k]===v)).forEach(x=>{x.hidden=!!this.row.hidden;});return{data:null,error:null};}
+    if(this.op==='delete'){if(this.t==='messages')return E('42501','permission denied for table messages'); // 한마디는 아무도 못 지움
+      if(!isAdmin())return{data:null,error:null};const gone=T[this.t].filter(x=>this.f.every(([k,v])=>x[k]===v));T[this.t]=T[this.t].filter(x=>!gone.includes(x));
+      if(this.t==='scores')gone.forEach(g=>{ // 최고 기록 다시 계산 (0004 트리거 흉내)
+        T.best=T.best.filter(b=>!(b.pid===g.pid&&b.game===g.game));const top=T.scores.filter(x=>x.pid===g.pid&&x.game===g.game).sort((a,b)=>b.score-a.score||(a.created_at>b.created_at?1:-1))[0];
+        if(top)T.best.push({pid:top.pid,game:top.game,score:top.score,score_id:top.id,achieved_at:top.created_at});});
+      return{data:null,error:null};}
       let rows=this.t==='leaderboard'?T.best.map(b=>{const p=T.players.find(x=>x.pid===b.pid)||{};return Object.assign({},b,{nick:p.nick,tag:p.tag});}):T[this.t].map(x=>Object.assign({},x));
       if(['scores','messages','player_private'].includes(this.t)&&!isAdmin())rows=rows.filter(x=>x.pid===u);
       if(['households','awards','draws'].includes(this.t)&&!isAdmin())rows=[];

@@ -19,7 +19,7 @@ class Q{
   constructor(db,t){this.db=db;this.t=t;this.op='select';this.f=[];this.ord=null;this.rng=null;this.single=false;}
   select(c){this.cols=c||'*';return this;} eq(k,v){this.f.push([k,v]);return this;} order(k,o){this.ord=[k,!(o&&o.ascending===false)];return this;}
   range(a,b){this.rng=[a,b];return this;} maybeSingle(){this.single=true;return this;}
-  upsert(row,o){this.op='upsert';this.row=row;this.o=o||{};return this;} delete(){this.op='delete';return this;}
+  upsert(row,o){this.op='upsert';this.row=row;this.o=o||{};return this;} delete(){this.op='delete';return this;} update(r){this.op='update';this.row=r;return this;}
   then(res,rej){try{res(this.run());}catch(e){rej(e);}}
   admin(){return this.db.admins.has(this.db.uid);}
   run(){
@@ -35,6 +35,7 @@ class Q{
       if(this.t==='messages'&&!String(r.msg||'').trim())return E('23514','violates check constraint');
       if(this.t==='scores'||this.t==='messages')r.created_at=new Date(db.clock++*1000).toISOString();
       if(this.t==='draws'&&!r.created_at)r.created_at=new Date(db.clock++*1000).toISOString();
+      if(this.t==='messages'){const pl=T.players.find(x=>x.pid===r.pid)||{};r.nick=pl.nick||'';r.tag=pl.tag||'';r.hidden=false;}
       const i=T[this.t].findIndex(x=>x[key]===r[key]);
       if(i>=0){if(this.o.ignoreDuplicates)return{data:null,error:null};T[this.t][i]=Object.assign(T[this.t][i],r);}
       else{T[this.t].push(r);
@@ -43,7 +44,15 @@ class Q{
           else if(r.score>b.score)Object.assign(b,{score:r.score,score_id:r.id,achieved_at:r.created_at});}}
       return{data:null,error:null};
     }
-    if(this.op==='delete'){if(!this.admin())return{data:null,error:null};T[this.t]=T[this.t].filter(x=>!this.f.every(([k,v])=>x[k]===v));return{data:null,error:null};}
+    if(this.op==='update'){ // 0004: 한마디 숨기기만, 관리자만
+      if(this.t!=='messages'||!this.admin()||Object.keys(this.row).some(k=>k!=='hidden'))return E('42501','permission denied');
+      T.messages.filter(x=>this.f.every(([k,v])=>x[k]===v)).forEach(x=>{x.hidden=!!this.row.hidden;});return{data:null,error:null};}
+    if(this.op==='delete'){if(this.t==='messages')return E('42501','permission denied for table messages'); // 한마디는 아무도 못 지움
+      if(!this.admin())return{data:null,error:null};const gone=T[this.t].filter(x=>this.f.every(([k,v])=>x[k]===v));T[this.t]=T[this.t].filter(x=>!gone.includes(x));
+      if(this.t==='scores')gone.forEach(g=>{ // 최고 기록 다시 계산 (0004 트리거 흉내)
+        T.best=T.best.filter(b=>!(b.pid===g.pid&&b.game===g.game));const top=T.scores.filter(x=>x.pid===g.pid&&x.game===g.game).sort((a,b)=>b.score-a.score||(a.created_at>b.created_at?1:-1))[0];
+        if(top)T.best.push({pid:top.pid,game:top.game,score:top.score,score_id:top.id,achieved_at:top.created_at});});
+      return{data:null,error:null};}
     // select (RLS: 본인·관리자만 보이는 표)
     let rows;
     if(this.t==='leaderboard')rows=T.best.map(b=>{const p=T.players.find(x=>x.pid===b.pid)||{};return Object.assign({},b,{nick:p.nick,tag:p.tag});});
@@ -112,6 +121,25 @@ class Q{
   ok('관리자: 확정 취소(삭제)',(await S.awards()).length===0);
   await S.saveDraw({id:'d1',pid:A,poolSize:3,at:1});
   ok('관리자: 추첨 기록',(await S.draws())[0].poolSize===3);
+
+  // 0004: 지우기는 관리자만, 한마디는 숨기기만
+  const mid=db.t.messages[0].id;
+  let d5=null;try{await S.store.del('messages',mid);}catch(e){d5=e;}
+  ok('관리자도 한마디는 지울 수 없음',d5&&db.t.messages.length===1);
+  await S.setMessageHidden(mid,true);
+  ok('관리자: 한마디 숨기기',(await S.messages())[0].hidden===true&&db.t.messages.length===1);
+  await S.setMessageHidden(mid,false);
+  ok('관리자: 숨긴 한마디 다시 보이기',(await S.messages())[0].hidden===false);
+  db.uid=A;let d6=null;try{await S.setMessageHidden(mid,true);}catch(e){d6=e;}
+  ok('하객: 한마디 숨기기는 권한 오류',d6&&d6.message==='저장 권한이 없어요'&&db.t.messages[0].hidden===false);
+  const before=db.t.scores.length;await S.deleteScores(B,'sky');
+  ok('하객: 기록 지우기는 아무것도 안 지워짐',db.t.scores.length===before);
+  db.uid=ADM;
+  const nA=(await S.scores()).filter(s=>s.pid===A&&s.game==='sky').length;
+  const gone=await S.deleteScores(A,'sky');
+  ok('관리자: 한 사람의 한 게임 기록 모두 지우기',gone===nA&&!db.t.scores.some(s=>s.pid===A&&s.game==='sky'),`${gone}/${nA}`);
+  ok('지우면 그 게임 랭킹에서 빠짐',!(await S.board('sky')).some(r=>r.pid===A));
+  ok('다른 게임 기록·한마디는 그대로',db.t.messages.length===1&&(await S.board('sky')).some(r=>r.pid===B));
 
   // 1000줄 넘는 목록 (서버는 한 번에 1000줄까지만 줌)
   for(let i=0;i<2500;i++){const pid=`p${String(i).padStart(4,'0')}`;db.t.players.push({pid,nick:'n'+i,tag:'T'});db.t.best.push({pid,game:'toy',score:i,score_id:'x'+i,achieved_at:new Date(i*1000).toISOString()});}
