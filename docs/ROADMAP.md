@@ -24,22 +24,24 @@
 - [ ] CAPTCHA 는 켜지 않음 (켜려면 게임 화면에 캡차 위젯 코드가 필요)
 - [x] 관리자 계정 만들기 → `admins` 표에 등록 (2026-12-23, 1명, `is_admin()` 확인)
 - [x] `config.js` 에 URL·publishable 키 넣기 (프로젝트 `wqigqjqypslcxputdfhq`, 유럽-파리 지역)
-- [ ] 외부 주소에 올린 판에서 실제 서버로 한 판 → `scores`·`best` 확인 (2단계와 함께)
-- [ ] supabase-js 2.45.4 CDN 로딩 확인 (이 작업 환경에서는 CDN 에 접속할 수 없어 실제 로딩은 미확인)
+- [x] `0003_api_grants.sql` 적용 (2026-12-23) — 새 Supabase 프로젝트는 표 권한을 자동으로 안 줘서 하객 저장이 "권한 없음"으로 거절되던 문제. 로컬 테스트 환경도 실제와 같게 바꿔 다시 잡히도록 함
+- [x] 외부 주소(GitHub Pages)에서 실제 서버로 한 판 → 익명 로그인·기록·최고 기록·랭킹·한마디 저장 확인
+- [x] supabase-js 2.45.4 CDN 로딩 확인 (배포 주소에서 정상)
 
 ## 2단계 · 외부 공개 배포 + QR (Claude 아티팩트에서 독립)
 
 ### 코드에서 Claude 전용 부분 걷어내기
 - [ ] `ArtifactDbStore` 제거 (`window.claude.use('db')` 호출 삭제) — `config.js` 가 채워지면 이미 쓰지 않지만, 외부 배포본에서는 코드째 빼기
 - [ ] `window.claude.hot` (새 버전 반영 시 입력 유지) 코드 정리 또는 제거
-- [ ] 홈 화면 `<claude-share>` 공유 버튼 제거
+- [x] 홈 화면 `<claude-share>` 공유 버튼 제거
 - [ ] 결과·랭킹 문구 "행사 서버 연결 전 시제품" 등 임시 문구 정리
 
 ### 배포
-- [ ] 호스팅 결정: 지금 구조(정적 폴더)는 Netlify / Vercel / GitHub Pages 어디든 가능. Nuxt 전환 후에는 Vercel 또는 Netlify 권장
+- [x] 호스팅: GitHub Pages (main 브랜치 루트) → https://peter3188.github.io/first-birthday-games/ (2026-12-23)
+- [x] `config.js` 는 이 주소에서만 행사 서버 연결, 그 밖(로컬 QA 등)은 빈 설정
 - [ ] 우리 도메인 또는 짧은 주소 연결 (HTTPS)
 - [ ] **QR은 바뀌지 않는 짧은 주소 → 실제 배포 주소로 넘겨주는 방식**으로 (인쇄 후 배포 주소가 바뀌어도 QR 재인쇄 불필요)
-- [ ] 카카오톡 공유용 미리보기: `og:title`, `og:description`, `og:image`(메인 유주 이미지)
+- [x] 카카오톡 공유용 미리보기: `og:title`, `og:description`, `og:image`(`assets/og.jpg` 1200×630)
 - [ ] 이미지·페이지 캐시 설정 (행사장 LTE에서 첫 로딩 3초 이내 목표, 현재 이미지 약 300KB)
 
 ### 보안 · 운영
@@ -59,3 +61,7 @@
 ## 3단계 · Nuxt 3 + TypeScript 전환 (선택)
 
 [ARCHITECTURE.md](ARCHITECTURE.md) 의 전환 순서 참고. 행사 일정이 빠듯하면 2단계까지 정적 페이지로 진행하고 행사 후에 전환해도 돼요.
+
+
+## 메모 (2026-12-23)
+- 배포 직후 외부 자동 방문(봇)이 익명 로그인 계정을 몇 개 만들었어요. 기록은 남기지 않았지만, 행사 전 CAPTCHA 를 켤지 결정 필요.

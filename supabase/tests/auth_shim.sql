@@ -12,7 +12,5 @@ do $$ begin
 end $$;
 grant usage on schema public, auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
--- Supabase 는 public 스키마의 표·뷰·함수에 anon/authenticated 권한을 기본으로 줍니다 (실제 제한은 RLS 가 담당)
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on sequences to anon, authenticated;
-alter default privileges in schema public grant execute on functions to anon, authenticated;
+-- 실제 프로젝트(2026-12)와 같게: 새 표에 anon/authenticated 권한을 자동으로 주지 않아요.
+-- 표 권한은 migrations/0003_api_grants.sql 이 직접 줘요. 함수 실행 권한은 Postgres 기본(PUBLIC)대로.
