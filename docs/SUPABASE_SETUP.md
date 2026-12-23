@@ -5,6 +5,7 @@
 ## 1. 프로젝트 만들기
 1. [supabase.com](https://supabase.com) 에서 새 프로젝트를 만들어요.
 2. 지역(Region)은 **Northeast Asia (Seoul)** 을 고르면 하객 폰에서 빨라요.
+   - 지금 프로젝트는 **유럽(파리, eu-west-3)** 이에요. 한 판에 요청이 몇 번뿐이라 동작에는 문제없지만, 저장이 1초 안팎 늦을 수 있어요. 행사 전에 서울로 새로 만들지 정해 주세요.
 
 ## 2. 로그인 방식 켜기
 **Authentication → Sign In / Providers** 에서:
@@ -31,16 +32,17 @@ Supabase 는 익명 로그인을 **같은 IP 에서 시간당 30번**으로 막�
    select id, '관리자' from auth.users where email = '관리자@이메일';
    ```
 
-## 6. 연결 정보 넣기
-**Project Settings → API** 에서 두 값을 복사해 [`config.js`](../config.js) 에 넣어요.
+## 6. 연결 정보 넣기 ✅ (완료: `wqigqjqypslcxputdfhq`)
+**Project Settings → API Keys** 의 Project URL 과 **publishable 키**(`sb_publishable_…`)를 [`config.js`](../config.js) 에 넣어요.
 ```js
 window.YUJU_CONFIG = {
-  supabaseUrl: 'https://xxxxxxxx.supabase.co',   // Project URL
-  supabaseAnonKey: 'eyJhbGciOi...'               // anon public 키
+  supabaseUrl: 'https://wqigqjqypslcxputdfhq.supabase.co',
+  supabaseAnonKey: 'sb_publishable_…'   // publishable 키 (예전 anon 키 자리)
 };
 ```
-- anon 키는 공개돼도 괜찮은 키예요. 실제 권한은 4번의 RLS 가 막아요.
-- **service_role 키는 절대 넣지 마세요.** (모든 권한을 우회하는 키예요)
+- publishable 키는 공개돼도 괜찮은 키예요. 실제 권한은 4번의 RLS 가 막아요.
+- **secret 키(`sb_secret_…`)·예전 service_role 키는 절대 넣지 마세요.** (모든 권한을 우회하는 키예요)
+- Supabase 는 예전 anon·service_role 키를 2026년 말까지 폐기할 예정이라 publishable 키를 써요.
 
 ## 7. 외부 주소에 올리고 확인
 - Claude 아티팩트 안에서는 보안 정책상 Supabase 에 접속할 수 없어요. 그래서 아티팩트에는 `config.js` 를 비워 두고, **외부 주소(ROADMAP 2단계)** 에 올린 판에서 확인해요.

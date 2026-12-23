@@ -2,7 +2,7 @@
 
 준비: PostgreSQL 이 소켓 PGHOST(기본 /tmp/pgsock)로 떠 있고 postgres 슈퍼유저로 접속 가능해야 해요.
 실행: python3 supabase/tests/rls_test.py
-매번 yuju_rls_test 데이터베이스를 새로 만들어 0001_init.sql 을 적용한 뒤 시나리오를 검사해요.
+매번 yuju_rls_test 데이터베이스를 새로 만들어 supabase/migrations 의 SQL 을 차례로 모두 적용한 뒤 시나리오를 검사해요.
 """
 import os
 import subprocess
@@ -49,7 +49,7 @@ def main():
     psql(f"drop database if exists {DB}", db="postgres")
     ok, out = psql(f"create database {DB}", db="postgres")
     assert ok, out
-    for f in ["supabase/tests/auth_shim.sql", "supabase/migrations/0001_init.sql"]:
+    for f in ["supabase/tests/auth_shim.sql"] + sorted(str(x.relative_to(ROOT)) for x in (ROOT / "supabase/migrations").glob("*.sql")):
         p = subprocess.run(["psql", "-h", HOST, "-U", "postgres", "-d", DB, "-v", "ON_ERROR_STOP=1", "-q", "-f", str(ROOT / f)],
                            capture_output=True, text=True)
         check(f"SQL 적용: {f}", p.returncode == 0, p.stderr.strip()[:300])
