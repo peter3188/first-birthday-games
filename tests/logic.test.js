@@ -43,6 +43,20 @@ function runToy(fps,seed){const L=new ToyLogic(RULES.toy,RULES.common,mulberry32
  L.mode='tutorial';const y0=L.cur.y;for(let i=0;i<600;i++)L.update(1/120);ok('장난감 튜토리얼: 시간·중력이 멈춰 있음',L.t===0&&L.cur.y===y0);
  L.clearGrid();L.fillRow(L.rows-1,[5,6,7,8]);L.spawnPiece('bottle',2);L.move(1);L.move(1);L.move(1);L.hardDrop();ok('장난감 튜토리얼: 젖병으로 빈칸 채우면 한 줄 제거',L.lines===1);}
 
+// ▼ 빨리 (누르고 있는 동안 빨리 내려오기)
+{const fall=(soft,sec)=>{const L=new ToyLogic(RULES.toy,RULES.common,mulberry32(3)),y0=L.cur.y,st=new FixedStepper();if(soft)L.setSoftDrop(true);let t=0;while(t<sec){t+=1/60;st.advance(1/60,d=>L.update(d));}return{L,dy:L.cur.y-y0};};
+ const n=fall(false,0.5),f=fall(true,0.5);
+ ok('빨리: 0.5초 동안 보통은 0칸, 빨리는 10칸 넘게',n.dy===0&&f.dy>=10,`${n.dy} / ${f.dy}`);
+ ok('빨리: 1칸당 1점 (쿵!은 2점)',f.L.score===f.dy*RULES.toy.softDropPerRow&&RULES.toy.hardDropPerRow===2,`${f.L.score} / ${f.dy}`);}
+{const L=new ToyLogic(RULES.toy,RULES.common,mulberry32(3)),y0=L.cur.y;L.setSoftDrop(true);
+ ok('빨리: 누르는 순간 바로 한 칸',L.cur.y===y0+1);L.setSoftDrop(false);for(let i=0;i<30;i++)L.update(1/120);ok('빨리: 떼면 원래 속도',L.cur.y===y0+1);}
+{const L=new ToyLogic(RULES.toy,RULES.common,mulberry32(3));L.setSoftDrop(true);const st=new FixedStepper();let k=0;const p0=L.placed;
+ while(L.placed===p0&&k<2000){st.advance(1/60,d=>L.update(d));k++;}
+ ok('빨리: 바닥에 닿으면 고정 여유 뒤 놓이고, 다음 블록에서는 저절로 꺼짐',L.placed===p0+1&&L.soft===false);
+ const y1=L.cur.y;for(let i=0;i<30;i++)L.update(1/120);ok('빨리: 다음 블록은 보통 속도로 시작',L.cur.y===y1);}
+{const L=new ToyLogic(RULES.toy,RULES.common,mulberry32(3));L.mode='tutorial';const y0=L.cur.y,p0=L.placed;L.setSoftDrop(true);for(let i=0;i<600;i++)L.update(1/120);
+ ok('빨리(튜토리얼): 시간은 멈춘 채 내려가고, 바닥에서 저절로 놓이지 않음',L.t===0&&L.cur.y>y0+5&&L.placed===p0,`${L.cur.y-y0}`);}
+
 /* ---------- 3. 히든 ---------- */
 const ev={...EV};
 ok('히든: 10,123 (최소 10,000) → 당첨',Scoring.isHidden(10123,ev));
