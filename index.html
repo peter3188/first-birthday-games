@@ -131,6 +131,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       <label for="hhInput">함께 오신 가족 <small>(선택)</small></label>
       <input id="hhInput" class="field" maxlength="10" autocomplete="off" enterkeyhint="done" placeholder="예: 김민수네">
       <p class="nickNote">선물은 <b>한 가정에 하나씩</b> 드려요. 가족끼리 같은 이름을 적어 주세요.<br>같은 닉네임이 있어도 뒤의 <b>#코드</b>로 구분해요.</p>
+      <p class="nickNote">🔒 닉네임·가족 이름은 랭킹과 선물 전달에만 써요. 전화번호 같은 다른 정보는 받지 않아요.</p>
     </div>
   </div>
   <div class="foot">
@@ -516,7 +517,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
  *            -> services/store/*.ts, services/ranking.ts, services/awards.ts
  *  [RENDER]  SkyRenderer / ToyRenderer : 로직 상태를 읽어 Canvas 로만 그림 -> components/*Canvas.vue
  *  [UI]      화면 전환, 입력, 튜토리얼, 결과, 관리자, 개발 패널 -> pages/*.vue, composables/*
- *  모드: 일반(#없음) / 개발(#dev) / 관리자(#admin). 지금의 # 진입은 시제품용이며, 실제 관리자는 Supabase Auth + RLS 로 보호
+ *  모드: 일반(#없음) / 개발(#dev, 행사 주소에서는 꺼짐) / 관리자(#admin, Supabase 관리자 로그인 + RLS 로 보호)
  * ===================================================================== */
 
 // <logic>
@@ -839,14 +840,6 @@ class LocalStore{ // 이 기기(localStorage). 실패하면 예외가 그대로 
   async get(col,id){const o=this._read(col);return o[id]?Object.assign({},o[id]):null;}
   async list(col){return Object.values(this._read(col)).map(d=>Object.assign({},d));}
   async del(col,id){const o=this._read(col);delete o[id];this._write(col,o);}
-}
-class ArtifactDbStore{ // Claude 아티팩트 공유 DB (로그인한 사람만 쓰기 가능). Supabase 로 바꿀 자리
-  constructor(db){this.db=db;this.kind='shared';}
-  async _try(fn){try{return await withTimeout(fn(),10000);}catch(e){if(e&&e.code==='unavailable'){await sleep(500+Math.random()*500);return await withTimeout(fn(),10000);}throw e;}}
-  put(col,id,doc){return this._try(()=>this.db.collection(col).doc(id).set(doc));}
-  async get(col,id){const s=await this._try(()=>this.db.collection(col).doc(id).get());return s.exists?Object.assign({},s.data()):null;}
-  async list(col){const s=await this._try(()=>this.db.collection(col).limit(1000).get());return s.docs.map(d=>Object.assign({},d.data()));}
-  del(col,id){return this._try(()=>this.db.collection(col).doc(id).delete());}
 }
 class FailingStore{ // 저장 실패 흉내(개발 모드·테스트). 읽기는 그대로, 쓰기만 실패
   constructor(inner){this.inner=inner;this.kind=inner.kind;}
@@ -1276,7 +1269,8 @@ const Sound={ctx:null,on:Store.get('sound',true),
 const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms);}catch(e){}};
 
 /* ---------- 모드: 일반 / 개발(#dev) / 관리자(#admin) ---------- */
-const MODE=(()=>{const h=location.hash.replace('#','');return h==='dev'?'dev':h==='admin'?'admin':'play';})();
+// 행사 주소(config.js 의 EVENT_HOSTS)에서는 #dev 를 붙여도 개발 모드가 열리지 않음 → 하객 화면과 같음
+const MODE=(()=>{const h=location.hash.replace('#','');return h==='dev'&&!window.YUJU_ON_EVENT_HOST?'dev':h==='admin'?'admin':'play';})();
 addEventListener('hashchange',()=>location.reload());
 const CONFIG=MODE==='dev'?deepClone(RULES):RULES; // 일반·관리자 모드에서는 얼린 행사 규칙 그대로
 const NS=MODE==='dev'?'dev_':''; // 개발 모드 기록은 개발용 저장소로 분리
@@ -1303,15 +1297,13 @@ const Player={
   bind(uid){if(this.data&&this.data.pid!==uid){this.data.pid=uid;this.data.tag=this.tagOf(uid);Store.set('player',this.data);refreshHome();}}
 };
 
-/* ---------- 저장소 연결: 공유 DB(로그인한 사람) → 없으면 이 기기 ---------- */
+/* ---------- 저장소 연결: 행사 서버(Supabase) → 서버 설정이 없으면 이 기기 ---------- */
 const Rank={
   base:null,svc:null,fail:false,ready:null,client:null,uid:null,isAdmin:false,
   init(){
     this.base=SERVER_ON?new OfflineStore('서버에 연결하는 중이에요'):new LocalStore(safeStorage);this._build();
-    this.ready=(SERVER_ON?this._initServer():this._initArtifact()).then(async()=>{try{EVENT=await this.svc.settings();}catch(e){}});
+    this.ready=(SERVER_ON?this._initServer():Promise.resolve()).then(async()=>{try{EVENT=await this.svc.settings();}catch(e){}});
   },
-  /** 서버 없이: Claude 아티팩트 공유 DB(로그인한 사람) → 없으면 이 기기 */
-  async _initArtifact(){try{if(window.claude&&window.claude.use){const db=await Promise.race([window.claude.use('db'),sleep(9000).then(()=>null)]);if(db){this.base=new ArtifactDbStore(db);this._build();}}}catch(e){}},
   /** 행사 서버: Supabase 연결 + 하객 익명 로그인 (관리자 화면은 익명 로그인 대신 관리자 로그인) */
   async _initServer(){
     try{
@@ -1614,7 +1606,7 @@ async function registerScore(result){
     if(lastResult!==result)return;
     setRank('ok',`✅ 랭킹 등록 완료!<b>${esc(META[e.game].title)}${pos}</b>`+
       `<small>${r.isBest?'🎉 내 최고 기록이에요!':`내 최고 기록 ${r.best.toLocaleString()}점이 순위에 남아요`}</small>`+
-      `<small>${r.kind==='server'?'행사 랭킹에 저장됨':r.kind==='shared'?'공유 랭킹에 저장됨':'이 기기에 저장됨 · 행사 서버 연결 전 시제품'}</small>`);
+      `<small>${r.kind==='server'?'행사 랭킹에 저장됨':'이 기기에만 저장됨'}</small>`);
   }catch(err){
     if(lastResult!==result)return;
     setRank('err',`❌ 랭킹 등록에 실패했어요<small>${esc((err&&err.message)||'저장소에 연결하지 못했어요')} · 기록은 이 기기에 보관 중이에요</small><button id="btnReReg">다시 등록하기</button>`);
@@ -1827,7 +1819,7 @@ function buildDev(){
 function setDev(p,v){
   if(MODE!=='dev'||!isFinite(v))return;v=Math.max(0,Math.round(v*1000)/1000);
   if(LIMITS[p])v=clamp(Math.round(v),LIMITS[p][0],LIMITS[p][1]);
-  setPath(CONFIG,p,v);taintIfChanged();syncDev();hotSnap();
+  setPath(CONFIG,p,v);taintIfChanged();syncDev();
 }
 function taintIfChanged(){if(session&&!isOfficialConfig(CONFIG))session.tainted=true;}
 function syncDev(){
@@ -1847,13 +1839,12 @@ $('#bunting').innerHTML=Array.from({length:14},(_,i)=>`<i style="background:${['
 $('#cardSky').onclick=()=>{Sound.ensure();needNick(()=>openIntro('sky'));};
 $('#cardToy').onclick=()=>{Sound.ensure();needNick(()=>openIntro('toy'));};
 $('#btnNickEdit').onclick=()=>openNick();
-$('#nickChips').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(b){$('#nickInput').value=b.dataset.c;$('#nickErr').textContent='';hotSnap();}});
-['#nickInput','#hhInput'].forEach(s=>$(s).addEventListener('input',hotSnap));
+$('#nickChips').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(b){$('#nickInput').value=b.dataset.c;$('#nickErr').textContent='';}});
 $('#nickInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#hhInput').focus();}});
 $('#hhInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveNick();}});
 $('#btnNickOk').onclick=saveNick;
 $('#btnNickBack').onclick=()=>{afterNick=null;goHome();};
-$('#btnSound').onclick=()=>{Sound.on=!Sound.on;Store.set('sound',Sound.on);Sound.ensure();refreshHome();hotSnap();};
+$('#btnSound').onclick=()=>{Sound.on=!Sound.on;Store.set('sound',Sound.on);Sound.ensure();refreshHome();};
 $('#btnRankHome').onclick=()=>openRank();
 /* 게임 시작 전에 캐릭터 이미지 8종을 모두 읽고 디코딩 (최대 5초 기다린 뒤에는 기존 그림으로 진행) */
 async function startWhenReady(key,opts){
@@ -1873,8 +1864,8 @@ $('#btnResRank').onclick=()=>openRank(lastResult?lastResult.game:'sky');
 $('#btnHome').onclick=goHome;
 $('#btnMsgOpen').onclick=()=>{$('#btnMsgOpen').style.display='none';$('#msgBox').style.display='';setTimeout(()=>$('#msgInput').focus(),50);};
 $('#msgChips').innerHTML=MSG_CHIPS.map(c=>`<button data-c="${esc(c)}">${esc(c)}</button>`).join('');
-$('#msgChips').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;$('#msgInput').value=b.dataset.c;$('#msgErr').textContent='';updMsgCount();hotSnap();});
-$('#msgInput').addEventListener('input',()=>{$('#msgErr').textContent='';updMsgCount();hotSnap();});
+$('#msgChips').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b)return;$('#msgInput').value=b.dataset.c;$('#msgErr').textContent='';updMsgCount();});
+$('#msgInput').addEventListener('input',()=>{$('#msgErr').textContent='';updMsgCount();});
 $('#btnMsgSend').onclick=sendMsg;
 $('#rkTabs').addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(b){rkTab=b.dataset.t;drawRank();}});
 $('#btnRkRefresh').onclick=drawRank;$('#btnRkBack').onclick=goHome;
@@ -1895,9 +1886,9 @@ if(MODE==='dev'){
   $('#devFail').onclick=()=>{Rank.setFail(!Rank.fail);syncDev();};
   $('#devTutReset').onclick=()=>{Store.set('tut.sky',false);Store.set('tut.toy',false);$('#devTutReset').textContent='✔ 다음 판에 튜토리얼';};
   $('#devAdmin').onclick=()=>{closeDev();stopSession();openAdmin(goHome);};
-  $('#devReset').onclick=()=>{assignDeep(CONFIG,deepClone(RULES));syncDev();hotSnap();};
+  $('#devReset').onclick=()=>{assignDeep(CONFIG,deepClone(RULES));syncDev();};
   $('#devCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#devJson').value);$('#devCopy').textContent='복사됨!';}catch(e){$('#devJson').select();$('#devCopy').textContent='직접 복사해 주세요';}};
-  $('#devApply').onclick=()=>{try{assignDeep(CONFIG,JSON.parse($('#devJson').value));taintIfChanged();syncDev();hotSnap();$('#devApply').textContent='적용됨!';}catch(e){$('#devApply').textContent='JSON 오류';}};
+  $('#devApply').onclick=()=>{try{assignDeep(CONFIG,JSON.parse($('#devJson').value));taintIfChanged();syncDev();$('#devApply').textContent='적용됨!';}catch(e){$('#devApply').textContent='JSON 오류';}};
   $('#yFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();
     rd.onload=()=>{const img=new Image();img.onload=()=>{const m=256,s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);setYuju(c.toDataURL('image/png'));};img.src=rd.result;};rd.readAsDataURL(f);e.target.value='';});
   $('#yDefault').onclick=()=>setYuju(null);
@@ -1915,16 +1906,14 @@ let lastTouchEnd=0;
 document.addEventListener('touchend',e=>{const n=Date.now();if(n-lastTouchEnd<320&&e.target.closest('#sPlay'))e.preventDefault();lastTouchEnd=n;},{passive:false});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&session&&!session.paused&&session.phase!=='ending')pauseGame();});
 
-/* 새 버전이 올라와도 입력 중인 글은 유지 (개발 모드에서만 설정값도 유지) */
-function hotSnap(){try{window.claude?.hot?.snapshot(()=>Object.assign({sound:Sound.on,nickDraft:$('#nickInput').value,hhDraft:$('#hhInput').value,msgDraft:$('#msgInput').value},MODE==='dev'?{config:CONFIG}:{}));}catch(e){}}
-function boot(d){
-  try{if(d){if(MODE==='dev'&&d.config)assignDeep(CONFIG,d.config);if(typeof d.sound==='boolean')Sound.on=d.sound;if(d.nickDraft)$('#nickInput').value=d.nickDraft;if(d.hhDraft)$('#hhInput').value=d.hhDraft;if(d.msgDraft)$('#msgInput').value=d.msgDraft;}}catch(e){}
-  Assets.load();renderYuju();if(MODE==='dev'){buildDev();syncDev();}refreshHome();hotSnap();
+/* [테스트 훅 자리] tools/build_test_copy.py 가 이 줄 앞에 검사용 훅을 넣어요 (배포본에는 없음) */
+function boot(){
+  Assets.load();renderYuju();if(MODE==='dev'){buildDev();syncDev();}refreshHome();
   Rank.init();Rank.ready.then(()=>Outbox.flush()).catch(()=>{});
   if(MODE==='admin'){$('#btnAdmBack').textContent='게임 화면으로';openAdmin();}else show('sHome');
   requestAnimationFrame(loop);
 }
-if(window.claude?.hot?.ready)window.claude.hot.ready(boot);else boot(window.claude?.hot?.data??{});
+boot();
 }
 </script>
 </body>

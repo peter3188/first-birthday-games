@@ -8,6 +8,7 @@
 (function () {
   var EVENT_HOSTS = ['peter3188.github.io'];
   var onEventHost = EVENT_HOSTS.indexOf(location.hostname) >= 0;
+  window.YUJU_ON_EVENT_HOST = onEventHost; // 행사 주소에서는 #dev(개발 모드)를 끔
   window.YUJU_CONFIG = onEventHost ? {
     supabaseUrl: 'https://wqigqjqypslcxputdfhq.supabase.co',
     supabaseAnonKey: 'sb_publishable_HBVvh6nivwyEeE6YiifLGw_cEbZPpGs' // publishable 키 (예전 anon 키 자리)
