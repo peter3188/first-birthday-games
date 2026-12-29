@@ -4,7 +4,9 @@ const html=fs.readFileSync(process.argv[2]||require('path').resolve(__dirname,'.
 const cut=(a,b)=>html.split(a)[1].split(b)[0];
 const code=cut('// <logic>','// </logic>')+cut('// <service>','// </service>');
 const M=new Function(code+';return {RULES,EVENT_DEFAULTS,Scoring,FixedStepper,SkyLogic,ToyLogic,TOY_PIECES,mulberry32,isOfficialConfig,deepClone,LocalStore,FailingStore,RankingService,Awards,SIM_STEP};')();
-const {RULES,EVENT_DEFAULTS:EV,Scoring,FixedStepper,SkyLogic,ToyLogic,mulberry32,isOfficialConfig,deepClone,LocalStore,FailingStore,RankingService,Awards}=M;
+const {RULES,EVENT_DEFAULTS,Scoring,FixedStepper,SkyLogic,ToyLogic,mulberry32,isOfficialConfig,deepClone,LocalStore,FailingStore,RankingService,Awards}=M;
+const EV={...EVENT_DEFAULTS,hiddenMinScore:10000}; // 아래 히든 검사는 최소 10,000점 기준으로 짠 것
+
 let pass=0,fail=0;const out=[];
 const ok=(name,cond,info='')=>{if(cond)pass++;else fail++;out.push(`${cond?'PASS':'FAIL'}  ${name}${info?'  ('+info+')':''}`);};
 const mem=()=>{const m=new Map();return{getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)};};
@@ -58,6 +60,7 @@ function runToy(fps,seed){const L=new ToyLogic(RULES.toy,RULES.common,mulberry32
  ok('빨리(튜토리얼): 시간은 멈춘 채 내려가고, 바닥에서 저절로 놓이지 않음',L.t===0&&L.cur.y>y0+5&&L.placed===p0,`${L.cur.y-y0}`);}
 
 /* ---------- 3. 히든 ---------- */
+ok('히든 최소 점수 기본값 1,000점 (2026-12-29 확정)',EVENT_DEFAULTS.hiddenMinScore===1000);
 const ev={...EV};
 ok('히든: 10,123 (최소 10,000) → 당첨',Scoring.isHidden(10123,ev));
 ok('히든: 20,123 → 당첨',Scoring.isHidden(20123,ev));
