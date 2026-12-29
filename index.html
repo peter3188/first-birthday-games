@@ -131,7 +131,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       <label for="hhInput">함께 오신 가족 <small>(선택)</small></label>
       <input id="hhInput" class="field" maxlength="10" autocomplete="off" enterkeyhint="done" placeholder="예: 김민수네">
       <p class="nickNote">선물은 <b>한 가정에 하나씩</b> 드려요. 가족끼리 같은 이름을 적어 주세요.<br>같은 닉네임이 있어도 뒤의 <b>#코드</b>로 구분해요.</p>
-      <p class="nickNote">🔒 닉네임·가족 이름은 랭킹과 선물 전달에만 써요. 전화번호 같은 다른 정보는 받지 않아요.</p>
+      <p class="nickNote">🔒 닉네임·가족 이름은 랭킹과 선물 전달에만 쓰고, 행사 후 한 달 뒤에 지워요. 전화번호 같은 다른 정보는 받지 않아요.</p>
     </div>
   </div>
   <div class="foot">
@@ -565,7 +565,7 @@ const RULES=deepFreeze({
 const SIM_STEP=1/120; // 고정 시뮬레이션 간격(초): 프레임률과 무관하게 같은 결과
 const isOfficialConfig=cfg=>JSON.stringify(cfg)===JSON.stringify(RULES);
 
-/* ---------- 행사 운영 설정(관리자에서 변경). 히든 최소 점수는 아직 미확정 ---------- */
+/* ---------- 행사 운영 설정(관리자에서 변경) ---------- */
 const EVENT_DEFAULTS=Object.freeze({
   hiddenMod:1000,
   // 최종 점수 끝 세 자리 = 가족 생일(앞의 0 없이). 하나라도 맞으면 히든 당첨
@@ -574,7 +574,7 @@ const EVENT_DEFAULTS=Object.freeze({
     {suffix:607,code:'607',title:'엄마·아빠 생일 숫자',desc:'엄마·아빠 생일 <b>6월 7일</b>'},
     {suffix:103,code:'103',title:'엄마·아빠 생일 숫자',desc:'엄마·아빠 생일 <b>1월 3일</b>'}
   ],
-  hiddenMinScore:10000,          // 미확정: 관리자 ⚙️ 설정에서 바꿀 수 있음 (0 이면 123점도 인정)
+  hiddenMinScore:1000,           // 2026-12-29 확정 (시뮬레이션 권장값). 관리자 ⚙️ 설정에서 바꿀 수 있음 (0 이면 123점도 인정)
   awardsPerGame:3, maxAwardsPerHousehold:1,
   awardOrder:['hidden','sky','toy']
 });
@@ -1701,7 +1701,7 @@ function drawAdmin(){
     }
   }else if(admTab==='hidden'){
     const q=D.hiddenAll.filter(c=>c.qualifies),no=D.hiddenAll.filter(c=>!c.qualifies);
-    h+=`<p class="admNote">조건: 최종 점수 끝 세 자리 ${(D.ev.hiddenCodes||[]).map(c=>c.code).join(' · ')} · 최소 점수 <b>${D.ev.hiddenMinScore.toLocaleString()}</b>점 (⚙️ 설정에서 변경, 미확정). 점수는 보정하지 않은 실제 기록이에요.</p>`;
+    h+=`<p class="admNote">조건: 최종 점수 끝 세 자리 ${(D.ev.hiddenCodes||[]).map(c=>c.code).join(' · ')} · 최소 점수 <b>${D.ev.hiddenMinScore.toLocaleString()}</b>점 (⚙️ 설정에서 변경). 점수는 보정하지 않은 실제 기록이에요.</p>`;
     h+=`<div class="aH">당첨 ${q.length}건</div>`+(q.length?q.map(c=>`<div class="aCard"><div class="t"><span>${esc(c.code)} · ${who(c)}</span><span>${c.score.toLocaleString()}</span></div><div class="m">${c.game==='sky'?'하늘 여행':'장난감 정리'} · ${fmtT(c.at)} · ${hhChip(D.hhOf(c.pid))}</div></div>`).join(''):'<p class="emptyMsg" style="padding:8px">아직 없어요</p>');
     if(no.length)h+=`<div class="aH">끝자리는 맞지만 최소 점수 미달 ${no.length}건</div>`+no.map(c=>`<div class="aCard skip"><div class="t"><span>${who(c)}</span><span>${c.score.toLocaleString()}</span></div></div>`).join('');
     h+=`<div class="aH">🎲 당첨자가 없을 때: 대체 추첨</div><p class="admNote">점수를 등록한 사람 중 <b>아직 상을 받지 않은 가정</b>에서 1명을 무작위로 뽑아요. 확정된 수상 명단이 있으면 그 가정은 빠져요. 결과와 후보 수는 기록으로 남아요.</p>`;
@@ -1716,7 +1716,7 @@ function drawAdmin(){
   }else if(admTab==='set'){
     const ev=D.ev;
     h+=`<div class="aForm"><p class="admNote">행사 운영 설정이에요. 게임 규칙(하늘 여행 60초·5칸·분유 3회·최대 3배, 장난감 정리 90초)은 바뀌지 않아요.</p>
-      <label for="setMin">히든 최소 점수 <small style="color:var(--coralD)">(미확정 · 0이면 123점도 당첨)</small></label><input id="setMin" type="number" inputmode="numeric" min="0" step="1000" value="${ev.hiddenMinScore}">
+      <label for="setMin">히든 최소 점수 <small style="color:var(--coralD)">(0이면 123점도 당첨)</small></label><input id="setMin" type="number" inputmode="numeric" min="0" step="1000" value="${ev.hiddenMinScore}">
       <label for="setPer">게임별 수상 인원</label><input id="setPer" type="number" inputmode="numeric" min="1" max="10" value="${ev.awardsPerGame}">
       <label for="setHH">한 가정이 받을 수 있는 상 개수</label><input id="setHH" type="number" inputmode="numeric" min="1" max="5" value="${ev.maxAwardsPerHousehold}">
       <label for="setOrder">시상 순서 (먼저 받은 가정은 다음 상에서 제외)</label><select id="setOrder">${[['hidden','sky','toy'],['sky','toy','hidden'],['toy','sky','hidden']].map(o=>`<option value="${o.join(',')}" ${o.join(',')===ev.awardOrder.join(',')?'selected':''}>${o.map(k=>({hidden:'히든',sky:'하늘 여행',toy:'장난감 정리'}[k])).join(' → ')}</option>`).join('')}</select>
