@@ -6,7 +6,7 @@
   "scripts": {
     "serve": "npx --yes http-server -c-1 -p 8080 .",
     "test": "node tests/logic.test.js && node tests/supabase_store.test.js",
-    "test:e2e": "python3 tools/build_test_copy.py && python3 tests/e2e/scenarios.py && python3 tests/e2e/assets_layout.py && python3 tests/e2e/hidden_screen.py && python3 tests/e2e/time_limit.py && python3 tests/e2e/home_hero.py && python3 tests/e2e/server_mode.py",
+    "test:e2e": "python3 tools/build_test_copy.py && python3 tests/e2e/scenarios.py && python3 tests/e2e/assets_layout.py && python3 tests/e2e/hidden_screen.py && python3 tests/e2e/time_limit.py && python3 tests/e2e/home_hero.py && python3 tests/e2e/server_mode.py && python3 tests/e2e/bgm.py",
     "sim": "bash tools/run_sims.sh",
     "sim:toy-time": "node tests/sim/toy_time_limit.js",
     "test:db": "python3 supabase/tests/rls_test.py"

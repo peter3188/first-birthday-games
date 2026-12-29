@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "tests" / "e2e" / ".build"
 MARK = "/* [테스트 훅 자리]"
 HOOK = ("window.__t={s:()=>session,Rank,setEvent:e=>{EVENT=Object.assign({},EVENT,e);},"
-        "Outbox,Assets,SPRITE};\n")
+        "Outbox,Assets,SPRITE,Music,Sound,musicWant};\n")
 
 
 def main():
