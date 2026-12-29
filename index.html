@@ -196,7 +196,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .ctrl{flex:1;height:84px;border:3px solid var(--ink);border-radius:20px;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;box-shadow:0 6px 0 rgba(91,58,41,.3);line-height:1.05}
 .ctrl b{font-size:34px}.ctrl small{font-size:16px}
 .ctrl:active,.ctrl.held{transform:translateY(4px);box-shadow:0 2px 0 rgba(91,58,41,.3)}
-.ctrl.rot{background:#DDF3E8}.ctrl.drop{background:#FFE0D9}
+.ctrl.rot{background:#DDF3E8}.ctrl.drop{background:#FFE0D9}.ctrl.soft{background:#FFF1C9}
+#ctrlToy{gap:6px}#ctrlToy .ctrl{min-width:0}#ctrlToy .ctrl small{font-size:15px}
 .milkBtn{flex:1.35;height:84px;border:3px solid var(--ink);border-radius:20px;background:#fff;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 6px 0 rgba(91,58,41,.3);line-height:1.1;padding:2px}
 .milkBtn .mTop{font-size:20px}.milkBtn small{font-size:14px;color:var(--ink2)}
 .milkBtn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(91,58,41,.3)}
@@ -250,6 +251,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     <button class="ctrl" data-act="left"><b>◀</b><small>왼쪽</small></button>
     <button class="ctrl" data-act="right"><b>▶</b><small>오른쪽</small></button>
     <button class="ctrl rot" data-act="rotate"><b>⟳</b><small>돌리기</small></button>
+    <button class="ctrl soft" data-act="soft" aria-label="누르고 있으면 빨리 내려가기"><b>▼</b><small>빨리</small></button>
     <button class="ctrl drop" data-act="drop"><b>⬇</b><small>쿵!</small></button>
   </div>
 </section>
@@ -553,6 +555,7 @@ const RULES=deepFreeze({
     lockDelay:0.55,
     linePoints:[0,1511,3301,4999,6907],
     placePoints:17, hardDropPerRow:2,
+    softDropMs:45, softDropPerRow:1,       // ▼ 빨리: 누르고 있는 동안 0.045초마다 한 칸 (1칸당 1점, 쿵!은 2점)
     comboBonus:409, comboGrace:1,
     penalty:777,
     yujuShowMs:1600
@@ -721,7 +724,7 @@ class ToyLogic{
     const c=this.cfg;this.cols=c.cols;this.rows=c.rows;this.grid=emptyGrid(this.rows,this.cols);
     this.t=0;this.ended=false;this.score=0;this.combo=0;this.maxCombo=0;this.lines=0;this.resets=0;this.noClear=0;
     this.items={};TOY_PIECES.forEach(p=>this.items[p.key]=0);
-    this.events=[];this.gravAcc=0;this.lockTimer=0;this.lockResets=0;this.bag=[];
+    this.events=[];this.gravAcc=0;this.lockTimer=0;this.lockResets=0;this.bag=[];this.soft=false;
     this.next=this._draw();this.cur=null;this._spawn();
   }
   get timeLeft(){return Math.max(0,this.cfg.timeLimit-this.t);}
@@ -729,7 +732,7 @@ class ToyLogic{
   get placed(){return Object.values(this.items).reduce((a,b)=>a+b,0);}
   drainEvents(){const e=this.events;this.events=[];return e;}
   _draw(){if(!this.bag.length){const a=TOY_PIECES.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(this.rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}this.bag=a;}return this.bag.pop();}
-  _place(def,x){const cells=def.cells.map(c=>c.slice()),minY=Math.min(...cells.map(c=>c[1]));this.cur={def,cells,x:x??Math.floor((this.cols-def.size)/2),y:-minY};this.gravAcc=0;this.lockTimer=0;this.lockResets=0;}
+  _place(def,x){const cells=def.cells.map(c=>c.slice()),minY=Math.min(...cells.map(c=>c[1]));this.cur={def,cells,x:x??Math.floor((this.cols-def.size)/2),y:-minY};this.gravAcc=0;this.lockTimer=0;this.lockResets=0;this.soft=false;}
   _spawn(){
     const def=this.next;this.next=this._draw();this._place(def);
     if(this._collide(this.cur.cells,this.cur.x,this.cur.y)){this._boardFull();this._place(def);}
@@ -765,6 +768,13 @@ class ToyLogic{
     return false;
   }
   ghostY(){let y=this.cur.y;while(!this._collide(this.cur.cells,this.cur.x,y+1))y++;return y;}
+  /** ▼ 빨리: 누르는 동안 블록이 빨리 내려옴. 누르는 순간 한 칸 바로 내려가고, 새 블록이 나오면 저절로 꺼짐 */
+  setSoftDrop(on){
+    if(this.ended||!this.cur){this.soft=false;return;}
+    const was=this.soft;this.soft=!!on;
+    if(this.soft&&!was){this.gravAcc=0;this._softStep();}
+  }
+  _softStep(){if(this._grounded())return false;this.cur.y++;this.lockResets=0;this.score+=this.cfg.softDropPerRow;this.events.push({type:'soft'});return true;}
   hardDrop(){
     if(this.ended||!this.cur)return;
     const gy=this.ghostY(),n=gy-this.cur.y;this.cur.y=gy;
@@ -792,11 +802,15 @@ class ToyLogic{
     this._spawn();
   }
   update(dt){
-    if(this.ended||this.mode==='tutorial')return; // 튜토리얼: 시간·중력 멈춤, 내가 누를 때만 움직임
+    if(this.ended)return;
+    if(this.mode==='tutorial'){ // 튜토리얼: 시간·중력 멈춤, 내가 누를 때만 움직임 (▼ 빨리 포함, 바닥에 닿아도 고정은 쿵!으로만)
+      if(this.soft){this.gravAcc+=dt;const si=this.cfg.softDropMs/1000;while(this.gravAcc>=si){this.gravAcc-=si;if(!this._softStep())break;}}
+      return;}
     this.t+=dt;
     if(this.t>=this.cfg.timeLimit-1e-9){this.t=this.cfg.timeLimit;this.ended=true;this.events.push({type:'end'});return;}
     const interval=lerp(this.cfg.gravityStartMs,this.cfg.gravityEndMs,this.progress)/1000;
     if(this._grounded()){this.lockTimer+=dt;if(this.lockTimer>=this.cfg.lockDelay)this._lock();}
+    else if(this.soft){const si=Math.min(interval,this.cfg.softDropMs/1000);this.gravAcc+=dt;if(this.gravAcc>=si){this.gravAcc-=si;this._softStep();}}
     else{this.gravAcc+=dt;if(this.gravAcc>=interval){this.gravAcc-=interval;this.cur.y++;this.lockResets=0;}}
   }
   getResult(){
@@ -1366,7 +1380,7 @@ function showComboYuju(e,L){
 /* ----------------------------- [UI] 화면 흐름 ----------------------------- */
 const META={
   sky:{title:'유주의 하늘 여행',steps:[['◀ ▶','버튼을 누르면 유주가 한 칸씩 옮겨 가요. 하늘길은 모두 5칸이에요'],['👆','화면 왼쪽·오른쪽을 톡 눌러도 한 칸씩 움직여요'],['⭐','별 · 딸기 · 딸랑이를 받으면 점수! 계속 받으면 콤보가 올라가요 (최대 3배)'],['🌩️','먹구름 · 밤송이에 부딪히면 콤보만 0이 돼요. 게임은 계속!'],['🍼','분유 파워(3번): 누르는 순간 화면의 장애물이 모두 사라져요. 콤보는 그대로!']]},
-  toy:{title:'유주의 장난감 정리',steps:[['◀ ▶','버튼으로 떨어지는 4칸 장난감 블록을 옮겨요'],['⟳','돌리기 버튼으로 방향을 바꿔요'],['⬇','쿵! 버튼을 누르면 점선 자리로 바로 내려가요'],['✨','가로 한 줄을 꽉 채우면 사라지며 점수! 이어서 지우면 콤보'],['😊','판이 꽉 차도 괜찮아요. 점수 조금 빼고 새로 시작해요']]}
+  toy:{title:'유주의 장난감 정리',steps:[['◀ ▶','버튼으로 떨어지는 4칸 장난감 블록을 옮겨요'],['⟳','돌리기 버튼으로 방향을 바꿔요'],['▼','빨리 버튼을 누르고 있는 동안 블록이 빨리 내려와요'],['⬇','쿵! 버튼을 누르면 점선 자리로 바로 내려가요'],['✨','가로 한 줄을 꽉 채우면 사라지며 점수! 이어서 지우면 콤보'],['😊','판이 꽉 차도 괜찮아요. 점수 조금 빼고 새로 시작해요']]}
 };
 let session=null,lastTs=0,lastKey='sky',modalOpen=false,devOpen=false,afterNick=null;
 const stepper=new FixedStepper();
@@ -1440,14 +1454,21 @@ function startGame(key,opts={}){
     updatePips();
   }else{
     const act=a=>{if(!can())return;if(a==='left')G().move(-1);else if(a==='right')G().move(1);else if(a==='rotate')G().rotate();else if(a==='drop')G().hardDrop();};
-    document.querySelectorAll('#ctrlToy .ctrl').forEach(b=>{const a=b.dataset.act;holdBtn(b,()=>act(a),a==='left'||a==='right'?85:0);});
+    document.querySelectorAll('#ctrlToy .ctrl:not(.soft)').forEach(b=>{const a=b.dataset.act;holdBtn(b,()=>act(a),a==='left'||a==='right'?85:0);});
+    { // ▼ 빨리: 누르고 있는 동안만
+      const sb=$('#ctrlToy .soft'),off=()=>{sb.classList.remove('held');if(G())G().setSoftDrop(false);};
+      sb.addEventListener('pointerdown',e=>{e.preventDefault();if(!can())return;try{sb.setPointerCapture(e.pointerId);}catch(_){}sb.classList.add('held');G().setSoftDrop(true);},sig);
+      ['pointerup','pointercancel','lostpointercapture'].forEach(n=>sb.addEventListener(n,off,sig));
+      window.addEventListener('blur',off,sig);ac.signal.addEventListener('abort',off);
+      window.addEventListener('keyup',e=>{if(e.key==='ArrowDown')off();},sig);}
     let g=null;
     stage.addEventListener('pointerdown',e=>{try{stage.setPointerCapture(e.pointerId);}catch(_){}g={x:e.clientX,y:e.clientY,t:performance.now(),moved:false,dropped:false,acc:0};},sig);
     stage.addEventListener('pointermove',e=>{if(!g||!can())return;const cs=me.renderer.layout(G()).cs;const dx=e.clientX-g.x;
       const steps=Math.trunc(dx/cs)-g.acc;if(steps){for(let i=0;i<Math.abs(steps);i++)G().move(Math.sign(steps));g.acc+=steps;g.moved=true;}
       const dy=e.clientY-g.y;if(!g.dropped&&dy>cs*2.2&&performance.now()-g.t<350){g.dropped=true;g.moved=true;G().hardDrop();}},sig);
     stage.addEventListener('pointerup',e=>{if(g&&!g.moved&&performance.now()-g.t<300&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<14&&can())G().rotate();g=null;},sig);
-    window.addEventListener('keydown',e=>{const m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'rotate',' ':'drop',ArrowDown:'drop'}[e.key];if(m){e.preventDefault();act(m);}},sig);
+    window.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();if(can()&&!e.repeat)G().setSoftDrop(true);return;}
+      const m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'rotate',' ':'drop'}[e.key];if(m){e.preventDefault();act(m);}},sig);
   }
 }
 
@@ -1793,8 +1814,8 @@ const DEV_SCHEMA=[
   ['하늘 여행 · 속도/난이도',[['sky.baseSpeed','시작 속도',5],['sky.speedRamp','한 판 동안 늘어나는 속도',5],['sky.spawnStart','시작 생성 간격(초)',0.02],['sky.spawnEnd','마지막 생성 간격(초)',0.02],['sky.obstacleStart','시작 장애물 비율',0.02],['sky.obstacleEnd','마지막 장애물 비율',0.02],['sky.specialChance','보호막·자석 확률',0.01],['sky.trailChance','별 줄줄이 확률',0.02]]],
   ['하늘 여행 · 점수/콤보',[['sky.points.star','⭐ 별',1],['sky.points.strawberry','🍓 딸기',1],['sky.points.toy','🔔 딸랑이',1],['sky.points.shield','🛡️ 보호막',1],['sky.points.magnet','🧲 자석',1],['sky.milkPopPoints','분유로 지운 장애물 1개',1],['sky.comboStep','콤보당 배율 증가',0.01],['sky.comboCap','최대 배율',0.1]]],
   ['하늘 여행 · 아이템',[['sky.milkCount','분유 횟수',1,true],['sky.milkInvuln','분유 후 무적(초)',0.1],['sky.shieldDur','보호막 시간',0.5],['sky.magnetDur','자석 시간',0.5],['sky.magnetRange','자석 범위',5],['sky.hitInvuln','부딪힌 뒤 무적',0.1]]],
-  ['장난감 정리 · 판/속도',[['toy.timeLimit','제한 시간(초)',1,true],['toy.cols','가로 칸 수',1,true],['toy.rows','세로 칸 수',1,true],['toy.gravityStartMs','시작 낙하 간격(ms)',25],['toy.gravityEndMs','마지막 낙하 간격(ms)',25],['toy.lockDelay','바닥 고정 여유(초)',0.05]]],
-  ['장난감 정리 · 점수/콤보',[['toy.linePoints.1','1줄',1],['toy.linePoints.2','2줄',1],['toy.linePoints.3','3줄',1],['toy.linePoints.4','4줄',1],['toy.placePoints','블록 놓기',1],['toy.hardDropPerRow','쿵! 1칸당',1],['toy.comboBonus','콤보 보너스',1],['toy.comboGrace','콤보 유지 여유',1],['toy.penalty','가득 참 차감',1],['toy.yujuShowMs','콤보 유주 표시(ms)',100]]]
+  ['장난감 정리 · 판/속도',[['toy.timeLimit','제한 시간(초)',1,true],['toy.cols','가로 칸 수',1,true],['toy.rows','세로 칸 수',1,true],['toy.gravityStartMs','시작 낙하 간격(ms)',25],['toy.gravityEndMs','마지막 낙하 간격(ms)',25],['toy.lockDelay','바닥 고정 여유(초)',0.05],['toy.softDropMs','빨리 내려가기 간격(ms)',5]]],
+  ['장난감 정리 · 점수/콤보',[['toy.linePoints.1','1줄',1],['toy.linePoints.2','2줄',1],['toy.linePoints.3','3줄',1],['toy.linePoints.4','4줄',1],['toy.placePoints','블록 놓기',1],['toy.hardDropPerRow','쿵! 1칸당',1],['toy.softDropPerRow','빨리 1칸당',1],['toy.comboBonus','콤보 보너스',1],['toy.comboGrace','콤보 유지 여유',1],['toy.penalty','가득 참 차감',1],['toy.yujuShowMs','콤보 유주 표시(ms)',100]]]
 ];
 const LIMITS={'toy.cols':[6,12],'toy.rows':[10,22],'sky.timeLimit':[5,300],'toy.timeLimit':[5,300],'sky.lanes':[3,7],'sky.laneGap':[30,80]};
 function buildDev(){
